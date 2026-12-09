@@ -94,7 +94,10 @@ function Apply({ job, back, submit }: { job: Job; back: () => void; submit: (nam
   const bi = job.blueprint?.languages.includes("es");
   const [lang, setLang] = useState<"en" | "es">("en");
   const [name, setName] = useState("");
-  const [phone, setPhone] = useState("+1 ");
+  const [cc, setCc] = useState<"+1" | "+91">("+1");
+  const [phone, setPhone] = useState("");
+  // Full number: typed "+…" wins; otherwise country code + digits (drop a leading trunk 0, common in India).
+  const full = phone.trim().startsWith("+") ? phone.trim() : `${cc} ${phone.replace(/\D/g, "").replace(/^0+/, "")}`;
   const [ok, setOk] = useState(false);
   const [train, setTrain] = useState(false);
   const [err, setErr] = useState("");
@@ -122,8 +125,14 @@ function Apply({ job, back, submit }: { job: Job; back: () => void; submit: (nam
       <div className="lbl">{t.name}</div>
       <input className="in" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" placeholder="Alex Rivera" />
       <div className="lbl" style={{ marginTop: 12 }}>{t.phone}</div>
-      <input className="in" value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" autoComplete="tel" placeholder="+1 214 555 0100" />
-      <p className="note" style={{ marginTop: 4 }}>{lang === "es" ? "Incluye el código de país, por ejemplo +1 para EE. UU." : "Include the country code, for example +1 for the US."}</p>
+      <div style={{ display: "flex", gap: 8 }}>
+        <select className="in" style={{ width: 110, flex: "none" }} value={cc} onChange={(e) => setCc(e.target.value as "+1" | "+91")} aria-label="Country code">
+          <option value="+1">🇺🇸 +1</option>
+          <option value="+91">🇮🇳 +91</option>
+        </select>
+        <input className="in" style={{ flex: 1 }} value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" autoComplete="tel-national" placeholder={cc === "+91" ? "98765 43210" : "214 555 0100"} />
+      </div>
+      <p className="note" style={{ marginTop: 4 }}>{lang === "es" ? "Elige el país y escribe tu número." : "Pick the country, then type your number."}</p>
       <label className="consent">
         <input type="checkbox" checked={ok} onChange={(e) => setOk(e.target.checked)} />
         <span>{t.consent}</span>
@@ -135,12 +144,12 @@ function Apply({ job, back, submit }: { job: Job; back: () => void; submit: (nam
       {err && <div className="err">{err}</div>}
       <button
         className="btn pri big"
-        disabled={!ok || !name.trim() || phone.replace(/\D/g, "").length < 8 || busy}
+        disabled={!ok || !name.trim() || full.replace(/\D/g, "").length < 10 || busy}
         onClick={async () => {
           setBusy(true);
           setErr("");
           try {
-            await submit(name, phone, lang, train);
+            await submit(name, full, lang, train);
           } catch (e) {
             setErr((e as Error).message);
           }
