@@ -1,0 +1,260 @@
+export type StepType =
+  | "consent"
+  | "aedt_notice"
+  | "ai_call"
+  | "assessment"
+  | "practical_centre"
+  | "expert_interview"
+  | "id_check"
+  | "registry_check"
+  | "license_check"
+  | "human_review"
+  | "human_interview"
+  | "background_check"
+  | "offer"
+  | "auto_reject";
+
+export interface StepConfig {
+  passMark?: number; // 0-100, for scored steps
+  ifBelow?: "human_review" | "auto_reject";
+  deadlineHours?: number; // candidate steps
+  owner?: string; // human steps
+}
+
+export interface Step {
+  id: string;
+  type: StepType;
+  name: string;
+  detail: string;
+  config?: StepConfig;
+}
+
+export interface Competency {
+  id: string;
+  name: string;
+  question: string;
+  lookFor: string;
+}
+
+export interface Blueprint {
+  persona: string; // "Ava"
+  languages: string[]; // ["en"] or ["en","es"]
+  minutes: number;
+  competencies: Competency[];
+}
+
+export interface Question {
+  id: string;
+  prompt: string;
+  options: string[];
+  answerIndex: number;
+  competency: string;
+  why: string;
+}
+
+export interface Practical {
+  title: string;
+  where: string; // "Partner test centre" | "Expert interview"
+  checklist: string[];
+}
+
+export interface CodingTest {
+  name: string;
+  args: unknown[];
+  expect: unknown;
+}
+
+export interface CodingTask {
+  title: string;
+  prompt: string;
+  fnName: string;
+  starter: string;
+  tests: CodingTest[];
+}
+
+export interface CodingRun {
+  code: string;
+  passed: number;
+  total: number;
+  runs: number;
+  submittedAt: number | null;
+  results: { name: string; ok: boolean; got: string }[];
+}
+
+export interface QA {
+  q: string;
+  a: string;
+  by: "claude" | "mock";
+  at: number;
+}
+
+export interface Assessment {
+  coding?: CodingTask;
+  intro: string;
+  minutes: number;
+  questions: Question[];
+  practical: Practical;
+  accommodationNote: string;
+}
+
+export type Location = "Dallas, TX" | "Fort Worth, TX" | "New York City, NY" | "Remote, US";
+
+export interface Job {
+  id: string;
+  slug: "cna" | "electrician" | "engineer" | "warehouse" | "custom";
+  title: string;
+  employer: string;
+  location: Location;
+  pay: string;
+  jd: string;
+  status: "draft" | "published";
+  generatedBy: "seed" | "claude" | "mock" | null;
+  generatedAt: number | null;
+  steps: Step[];
+  blueprint: Blueprint | null;
+  assessment: Assessment | null;
+  autoCall: boolean;
+  publishedAt: number | null;
+}
+
+export interface Line {
+  role: "agent" | "user";
+  text: string;
+  t: number; // seconds into call
+}
+
+export type CallStatus = "none" | "queued" | "dialling" | "in-progress" | "processing" | "done" | "failed";
+
+export interface CallInfo {
+  status: CallStatus;
+  mode: "real" | "mock";
+  conversationId: string | null;
+  callSid: string | null;
+  startedAt: number | null;
+  endedAt: number | null;
+  durationSecs: number | null;
+  transcript: Line[];
+  script: Line[]; // mock only
+  summary: string;
+  error: string | null;
+  lastPolledAt: number;
+}
+
+export interface CompetencyScore {
+  competencyId: string;
+  name: string;
+  score: number; // 1-4
+  evidence: string; // quote from candidate
+  note: string;
+}
+
+export interface CallScore {
+  by: "claude" | "mock";
+  scores: CompetencyScore[];
+  overall: number; // 0-100
+  summary: string;
+  strengths: string[];
+  growth: string[];
+  recommendation: "advance" | "human_interview" | "needs_review";
+  rationale: string;
+  at: number;
+}
+
+export interface AssessmentRun {
+  startedAt: number | null;
+  submittedAt: number | null;
+  answers: (number | null)[];
+  secs: number[];
+  tabSwitches: number;
+  pastes: number;
+  correct: number | null;
+}
+
+export interface Booking {
+  centre: string;
+  slot: string;
+  code: string;
+  checkedInAt: number | null;
+  idPhoto: string | null;
+}
+
+export interface PracticalRun {
+  items: { label: string; ok: boolean | null }[];
+  notes: string;
+  photo: string | null;
+  assessor: string;
+  passed: boolean | null;
+  submittedAt: number | null;
+}
+
+export interface Decision {
+  by: string;
+  outcome: "advance" | "human_interview" | "not_now";
+  reason: string;
+  at: number;
+}
+
+export type Stage =
+  | "applied"
+  | "calling"
+  | "interviewed"
+  | "assessment"
+  | "booked"
+  | "practical_done"
+  | "decided"
+  | "offered";
+
+export interface Candidate {
+  id: string;
+  jobId: string;
+  name: string;
+  phone: string; // server only, masked for clients
+  phoneMasked: string;
+  language: "en" | "es";
+  consentCall: boolean;
+  consentTraining: boolean;
+  consentAt: number;
+  appliedAt: number;
+  sample: boolean;
+  auto: { nextAt: number; mockAI: boolean; n: number } | null; // autopilot (simulated candidate)
+  humanRequested: boolean;
+  stage: Stage;
+  call: CallInfo;
+  callScore: CallScore | null;
+  scoreStatus: "none" | "pending" | "running" | "done" | "failed";
+  assessment: AssessmentRun;
+  booking: Booking | null;
+  practical: PracticalRun | null;
+  decision: Decision | null;
+  offerAt: number | null;
+  coding: CodingRun | null;
+  asks: QA[];
+}
+
+export interface AuditEvent {
+  at: number;
+  actor: string;
+  text: string;
+  candidateId?: string;
+  jobId?: string;
+}
+
+export interface DemoState {
+  code: string;
+  createdAt: number;
+  version: number;
+  jobs: Job[];
+  candidates: Candidate[];
+  audit: AuditEvent[];
+  generating: { jobId: string; startedAt: number } | null;
+  scenario: string;
+  autopilot: { jobIds: string[]; remaining: number; every: number; nextAt: number; mockAI: boolean; n: number } | null;
+}
+
+export interface Modes {
+  ai: "claude" | "mock";
+  voice: "real" | "mock";
+  store: "postgres" | "supabase" | "memory";
+  model: string;
+  passcode: boolean;
+}

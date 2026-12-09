@@ -1,0 +1,113 @@
+import "server-only";
+import crypto from "node:crypto";
+import type { Candidate, CallInfo, Job, Line } from "./types";
+
+const XI = process.env.ELEVENLABS_API_KEY;
+const AGENT = process.env.ELEVENLABS_AGENT_ID;
+const PHONE_ID = process.env.ELEVENLABS_PHONE_NUMBER_ID;
+const BASE = "https://api.elevenlabs.io";
+
+export const voiceMode: "real" | "mock" = XI && AGENT && PHONE_ID ? "real" : "mock";
+
+const allow = (process.env.CALL_ALLOWLIST || "")
+  .split(",")
+  .map((s) => s.replace(/[^\d+]/g, ""))
+  .filter(Boolean);
+
+export const normalisePhone = (p: string) => {
+  let d = p.replace(/[^\d+]/g, "");
+  if (!d.startsWith("+")) d = d.length === 10 ? "+1" + d : "+" + d;
+  return d;
+};
+
+/** Real calls only go to numbers on the allowlist (people who agreed to take part). */
+export const canCallReal = (phone: string) => voiceMode === "real" && allow.includes(normalisePhone(phone));
+
+export function agentPrompt(job: Job, c: Candidate) {
+  const bp = job.blueprint!;
+  const es = c.language === "es";
+  const qs = bp.competencies.map((k, i) => `${i + 1}. ${k.name}: "${k.question}" (a strong answer: ${k.lookFor})`).join("\n");
+  return `You are Ava, a friendly, professional AI interviewer for Recorem, calling ${c.name} about their application for ${job.title} at ${job.employer} (${job.location}, ${job.pay}).
+${es ? "Speak Spanish for the whole call (neutral Latin American Spanish). If the candidate switches to English, continue in English." : "Speak clear, warm US English."}
+
+Goal: a 6–7 minute structured screening interview. Ask these questions in order, one at a time:
+${qs}
+
+How to interview:
+- Keep each of your turns short (1–2 sentences). Let the candidate talk.
+- Ask at most one brief follow-up when an answer is vague ("Can you give me an example?"). Then move on.
+- Never give feedback on whether an answer is right. Never promise a job.
+- Never ask about age, health, disability, pregnancy, family, religion, national origin, citizenship (beyond "authorised to work in the US"), arrests or criminal history, or salary history.
+- For physical work, only ask whether they can do the essential task "with or without a reasonable accommodation".
+- If the candidate asks for a human, says they do not consent, or wants to stop: thank them, say a Recorem team member will call back, and end the call.
+- If you reach voicemail, leave a short message that Recorem will text a link to reschedule, and end the call.
+- When all questions are done, say: they will get a text with a short skills check next, and a person reviews every decision. Thank them and end the call.`;
+}
+
+export function firstMessage(job: Job, c: Candidate) {
+  const first = c.name.split(" ")[0];
+  return c.language === "es"
+    ? `Hola ${first}, soy Ava, una entrevistadora de inteligencia artificial de Recorem. Llamo por tu solicitud para ${job.title} en ${job.employer}. Esta llamada se graba y se transcribe, y una persona revisa cada decisión. ¿Es un buen momento para unos siete minutos?`
+    : `Hi ${first}, this is Ava, an AI interviewer from Recorem, calling about your application for ${job.title} at ${job.employer}. This call is recorded and transcribed, and a person reviews every decision. Is now a good time for about seven minutes?`;
+}
+
+export async function placeCall(job: Job, c: Candidate): Promise<Partial<CallInfo>> {
+  const r = await fetch(`${BASE}/v1/convai/twilio/outbound-call`, {
+    method: "POST",
+    headers: { "xi-api-key": XI!, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      agent_id: AGENT,
+      agent_phone_number_id: PHONE_ID,
+      to_number: normalisePhone(c.phone),
+      conversation_initiation_client_data: {
+        dynamic_variables: { candidate_name: c.name, job_title: job.title, employer: job.employer },
+        conversation_config_override: {
+          agent: { prompt: { prompt: agentPrompt(job, c) }, first_message: firstMessage(job, c), language: c.language },
+        },
+      },
+    }),
+  });
+  const body = (await r.json().catch(() => ({}))) as { success?: boolean; message?: string; conversation_id?: string | null; callSid?: string | null; detail?: unknown };
+  if (!r.ok || body.success === false) {
+    throw new Error(`ElevenLabs outbound call failed (${r.status}): ${body.message ?? JSON.stringify(body.detail ?? body).slice(0, 300)}`);
+  }
+  return { conversationId: body.conversation_id ?? null, callSid: body.callSid ?? null, status: "dialling" };
+}
+
+type ElConv = {
+  status: "initiated" | "in-progress" | "processing" | "done" | "failed";
+  transcript?: { role: "user" | "agent"; message: string | null; time_in_call_secs: number }[];
+  metadata?: { call_duration_secs?: number; termination_reason?: string; error?: unknown };
+  analysis?: { transcript_summary?: string } | null;
+};
+
+export function mapConversation(conv: ElConv): Partial<CallInfo> {
+  const transcript: Line[] = (conv.transcript ?? []).filter((t) => t.message).map((t) => ({ role: t.role, text: t.message as string, t: t.time_in_call_secs }));
+  const status: CallInfo["status"] = conv.status === "initiated" ? "dialling" : conv.status === "in-progress" ? "in-progress" : conv.status === "processing" ? "processing" : conv.status === "done" ? "done" : "failed";
+  return {
+    status,
+    transcript,
+    durationSecs: conv.metadata?.call_duration_secs ?? null,
+    summary: conv.analysis?.transcript_summary ?? "",
+    error: conv.status === "failed" ? String(conv.metadata?.termination_reason ?? "Call failed") : null,
+  };
+}
+
+export async function fetchConversation(id: string): Promise<Partial<CallInfo>> {
+  const r = await fetch(`${BASE}/v1/convai/conversations/${encodeURIComponent(id)}`, { headers: { "xi-api-key": XI! }, cache: "no-store" });
+  if (!r.ok) throw new Error(`ElevenLabs conversation fetch failed (${r.status})`);
+  return mapConversation((await r.json()) as ElConv);
+}
+
+/** ElevenLabs-Signature: t=<unix>,v0=<hex hmac sha256 of "<t>.<raw body>"> */
+export function verifyWebhook(raw: string, header: string | null): boolean {
+  const secret = process.env.ELEVENLABS_WEBHOOK_SECRET;
+  if (!secret) return false;
+  if (!header) return false;
+  const parts = Object.fromEntries(header.split(",").map((p) => p.split("=") as [string, string]));
+  const t = Number(parts.t);
+  if (!t || Math.abs(Date.now() / 1000 - t) > 30 * 60) return false;
+  const mac = crypto.createHmac("sha256", secret).update(`${parts.t}.${raw}`).digest("hex");
+  const got = parts.v0 ?? "";
+  return got.length === mac.length && crypto.timingSafeEqual(Buffer.from(mac), Buffer.from(got));
+}

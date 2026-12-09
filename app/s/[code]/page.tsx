@@ -1,0 +1,142 @@
+"use client";
+import { use, useEffect, useState } from "react";
+import { QR, ModeBanner } from "@/components/ui";
+import { useDemo } from "@/lib/client";
+import { SCENARIOS, scenarioById } from "@/lib/scenarios";
+
+const DEVICES = [
+  { path: "employer", icon: "ti-device-laptop", name: "Laptop 1 · Employer", text: "Draft jobs with Recorem AI, design the workflow, watch live calls, send offers." },
+  { path: "review", icon: "ti-device-desktop", name: "Laptop 2 · Reviewer", text: "Recorem reviewer reads the evidence and decides. AI only recommends." },
+  { path: "centre", icon: "ti-device-ipad", name: "iPad · Test centre", text: "Kiosk check-in by booking code, then the assessor's practical checklist." },
+  { path: "candidate", icon: "ti-device-mobile", name: "Mobile · Candidate", text: "Pick a job, apply, take the AI call, skills check, verified record." },
+];
+
+export default function Hub({ params }: { params: Promise<{ code: string }> }) {
+  const { code } = use(params);
+  const { state, modes, error, act } = useDemo(code, 2000);
+  const [showScript, setShowScript] = useState(true);
+  const [apCount, setApCount] = useState(10);
+  const [apEvery, setApEvery] = useState(8);
+  const [origin, setOrigin] = useState("");
+  const [msg, setMsg] = useState("");
+  useEffect(() => setOrigin(location.origin), []);
+  const reset = async (scenario = state?.scenario ?? "full") => {
+    const sc = scenarioById(scenario);
+    if (!confirm(`Start “${sc.title}”? Candidates and changes in this session are cleared.`)) return;
+    const passcode = modes?.passcode ? prompt("Demo passcode") ?? "" : "";
+    const r = await fetch(`/api/s/${code}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ passcode, scenario }) });
+    setMsg(r.ok ? `Ready: ${sc.title}` : "Reset failed.");
+    setShowScript(true);
+  };
+  const cur = scenarioById(state?.scenario ?? "full");
+  const ap = state?.autopilot;
+  return (
+    <div className="app">
+      <div className="hdr">
+        <img src="/logo-white.svg" alt="Recorem" />
+        <span className="prod">Live demo · session</span>
+        <span style={{ flex: 1 }} />
+        <span className="chip mono" style={{ background: "#1B2335", color: "#fff", fontSize: 14 }}>
+          {code}
+        </span>
+      </div>
+      <ModeBanner modes={modes} error={error} />
+      <div style={{ maxWidth: 1180, margin: "24px auto", padding: "0 20px", width: "100%" }}>
+        <div style={{ display: "flex", alignItems: "end", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+          <div>
+            <h1 style={{ margin: 0, fontSize: 28 }}>Join each device</h1>
+            <p style={{ color: "var(--ink2)", margin: "4px 0 0" }}>Scan the code with each device's camera, or open the link. Session {code}{state ? ` · ${state.candidates.filter((c) => !c.sample).length} live candidates` : ""}.</p>
+          </div>
+          <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+            {msg && <span className="note">{msg}</span>}
+            <a className="btn" href={`/s/${code}/present`}>
+              <i className="ti ti-presentation" /> Presenter screen
+            </a>
+            <button className="btn bad" onClick={() => reset()}>
+              <i className="ti ti-restore" /> Reset demo
+            </button>
+          </div>
+        </div>
+        <div className="card" style={{ marginTop: 18, padding: 16 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+            <i className={`ti ${cur.icon}`} style={{ fontSize: 24, color: "var(--acc)" }} />
+            <div style={{ flex: 1, minWidth: 240 }}>
+              <div className="note">Current demo · about {cur.minutes} min · {cur.devices}</div>
+              <b style={{ fontSize: 16 }}>{cur.title}</b>
+            </div>
+            <button className="btn" onClick={() => setShowScript(!showScript)}>
+              <i className="ti ti-script" /> {showScript ? "Hide" : "Show"} script
+            </button>
+          </div>
+          {showScript && (
+            <ol style={{ margin: "10px 0 0", paddingLeft: 22, fontSize: 13.5, lineHeight: 1.5 }}>
+              {cur.script.map((x, i) => (
+                <li key={i} style={{ marginBottom: 6 }}>
+                  <span className="chip">{x.device}</span> {x.do}
+                  <div className="note" style={{ fontStyle: "italic" }}>Say: “{x.say}”</div>
+                </li>
+              ))}
+            </ol>
+          )}
+          <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginTop: 12, paddingTop: 12, borderTop: "1px solid var(--line)" }}>
+            <i className="ti ti-robot" style={{ color: "var(--acc)" }} />
+            <b style={{ fontSize: 13.5 }}>Simulated applicants</b>
+            {ap && ap.remaining > 0 ? (
+              <>
+                <span className="chip ok">Running · {ap.remaining} to go</span>
+                <button className="btn sm" onClick={() => act({ type: "autopilot.stop" })}>
+                  <i className="ti ti-player-stop" /> Stop
+                </button>
+              </>
+            ) : (
+              <>
+                <input className="in" type="number" min={1} max={50} value={apCount} onChange={(e) => setApCount(Number(e.target.value))} style={{ width: 70, height: 30 }} />
+                <span className="note">candidates, one every</span>
+                <input className="in" type="number" min={2} max={60} value={apEvery} onChange={(e) => setApEvery(Number(e.target.value))} style={{ width: 70, height: 30 }} />
+                <span className="note">seconds, to published jobs</span>
+                <button className="btn sm pri" onClick={() => act({ type: "autopilot.start", count: apCount, every: apEvery * 1000 })}>
+                  <i className="ti ti-player-play" style={{ color: "#fff" }} /> Start
+                </button>
+              </>
+            )}
+            <span className="note" style={{ flexBasis: "100%" }}>Simulated candidates never get real calls and stop at every human decision.</span>
+          </div>
+        </div>
+        <div className="devs" style={{ marginTop: 20 }}>
+          {DEVICES.map((d) => {
+            const url = `${origin}/s/${code}/${d.path}`;
+            return (
+              <div className="dev" key={d.path}>
+                <i className={`ti ${d.icon} big2`} />
+                <h3>{d.name}</h3>
+                <p className="note" style={{ minHeight: 48 }}>{d.text}</p>
+                {origin && <QR text={url} size={150} />}
+                <div style={{ marginTop: 10 }}>
+                  <a className="btn pri" href={`/s/${code}/${d.path}`}>
+                    Open here
+                  </a>
+                </div>
+                <div className="mono note" style={{ marginTop: 8, wordBreak: "break-all" }}>{url}</div>
+              </div>
+            );
+          })}
+        </div>
+        <h2 style={{ margin: "28px 0 0", fontSize: 20 }}>Demo library</h2>
+        <p className="note" style={{ margin: "2px 0 0" }}>Each demo sets up the starting state and gives you a script. Starting one resets this session.</p>
+        <div className="scen">
+          {SCENARIOS.map((sc) => (
+            <div key={sc.id} className={`scard ${sc.id === cur.id ? "cur" : ""}`}>
+              <h4><i className={`ti ${sc.icon}`} /> {sc.title}</h4>
+              <div className="note">{sc.minutes} min · {sc.audience}</div>
+              <div style={{ fontSize: 13, color: "var(--ink2)", flex: 1 }}>{sc.summary}</div>
+              <div className="note"><i className="ti ti-devices" /> {sc.devices}</div>
+              <button className={`btn sm ${sc.id === cur.id ? "" : "pri"}`} onClick={() => reset(sc.id)}>
+                {sc.id === cur.id ? <><i className="ti ti-restore" /> Restart</> : <><i className="ti ti-player-play" style={{ color: "#fff" }} /> Start this demo</>}
+              </button>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}

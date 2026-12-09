@@ -1,0 +1,398 @@
+import "server-only";
+import { after } from "next/server";
+import type { Candidate, DemoState, Job, Step } from "./types";
+import { getState, mutate } from "./store";
+import { audit, newCandidate } from "./state";
+import { canCallReal, fetchConversation, normalisePhone, placeCall, voiceMode } from "./voice";
+import { mockScript, mkStep, sid } from "./seed";
+import { scoreCall } from "./ai";
+import { blocking, runChecks } from "./rules";
+import { autopilotDue, autopilotStep, jitterScore } from "./autopilot";
+
+const findC = (s: DemoState, id: string) => {
+  const c = s.candidates.find((x) => x.id === id);
+  if (!c) throw new Error("Candidate not found");
+  return c;
+};
+const findJ = (s: DemoState, id: string) => {
+  const j = s.jobs.find((x) => x.id === id);
+  if (!j) throw new Error("Job not found");
+  return j;
+};
+
+/* ---------------------------------------------------------------- calls */
+
+async function startCall(code: string, candidateId: string, actor: string) {
+  // 1) mark dialling
+  let job!: Job;
+  let cand!: Candidate;
+  await mutate(code, (s) => {
+    const c = findC(s, candidateId);
+    if (["dialling", "in-progress", "processing"].includes(c.call.status)) return false;
+    job = findJ(s, c.jobId);
+    c.call = { ...c.call, status: "dialling", mode: "mock", startedAt: Date.now(), endedAt: null, transcript: [], script: [], error: null, summary: "", conversationId: null, callSid: null, lastPolledAt: 0 };
+    c.callScore = null;
+    c.scoreStatus = "none";
+    c.stage = "calling";
+    cand = structuredClone(c);
+    audit(s, actor, `Call to ${c.name} started`, { candidateId });
+  });
+  if (!cand) return;
+
+  // 2) real call or simulated call
+  if (canCallReal(cand.phone)) {
+    try {
+      const r = await placeCall(job, cand);
+      await mutate(code, (s) => {
+        const c = findC(s, candidateId);
+        c.call = { ...c.call, ...r, mode: "real", lastPolledAt: Date.now() };
+        audit(s, "Recorem", `Ava is dialling ${c.phoneMasked}`, { candidateId });
+      });
+    } catch (e) {
+      await mutate(code, (s) => {
+        const c = findC(s, candidateId);
+        c.call = { ...c.call, status: "failed", mode: "real", error: (e as Error).message };
+        c.stage = "applied";
+        audit(s, "Recorem", `Call failed: ${(e as Error).message}`, { candidateId });
+      });
+    }
+  } else {
+    await mutate(code, (s) => {
+      const c = findC(s, candidateId);
+      const j = findJ(s, c.jobId);
+      c.call = { ...c.call, status: "in-progress", mode: "mock", startedAt: Date.now() + 3000, script: mockScript(j.slug === "custom" ? "cna" : j.slug, c.name, j.title, j.employer, c.language) };
+      audit(s, "Recorem", `Simulated call (${voiceMode === "real" ? "number not on the call allowlist" : "voice keys not configured"})`, { candidateId });
+    });
+  }
+}
+
+/** Advance calls (poll ElevenLabs / finish simulated calls) and kick off scoring. Called on every state read. */
+export async function tick(code: string): Promise<DemoState | null> {
+  let s = await getState(code);
+  if (!s) return null;
+  const now = Date.now();
+  const needs = s.candidates.some(
+    (c) =>
+      (c.call.mode === "mock" && c.call.status === "in-progress" && c.call.startedAt && (now - c.call.startedAt) / 1000 > (c.call.script.at(-1)?.t ?? 0) + 5) ||
+      (c.call.mode === "real" && ["dialling", "in-progress", "processing"].includes(c.call.status) && now - c.call.lastPolledAt > 2500) ||
+      c.scoreStatus === "pending" ||
+      (c.scoreStatus === "running" && now - (c.call.endedAt ?? now) > 180_000),
+  ) || autopilotDue(s, now);
+  if (!needs) return s;
+
+  // Poll real conversations outside the write lock.
+  const polled: Record<string, Awaited<ReturnType<typeof fetchConversation>> | Error> = {};
+  await Promise.all(
+    s.candidates
+      .filter((c) => c.call.mode === "real" && c.call.conversationId && ["dialling", "in-progress", "processing"].includes(c.call.status) && now - c.call.lastPolledAt > 2500)
+      .map(async (c) => {
+        try {
+          polled[c.id] = await fetchConversation(c.call.conversationId!);
+        } catch (e) {
+          polled[c.id] = e as Error;
+        }
+      }),
+  );
+
+  const toScore: string[] = [];
+  s = await mutate(code, (st) => {
+    let changed = autopilotStep(st, Date.now());
+    for (const c of st.candidates) {
+      if (c.call.mode === "mock" && c.call.status === "in-progress" && c.call.startedAt) {
+        const end = (c.call.script.at(-1)?.t ?? 0) + 5;
+        if ((Date.now() - c.call.startedAt) / 1000 > end) {
+          c.call = { ...c.call, status: "done", transcript: c.call.script, endedAt: Date.now(), durationSecs: Math.round(end) };
+          c.stage = "interviewed";
+          c.scoreStatus = "pending";
+          audit(st, "Recorem", `Call with ${c.name} ended (${Math.round(end)}s). Transcript saved.`, { candidateId: c.id });
+          changed = true;
+        }
+      }
+      const p = polled[c.id];
+      if (p && c.call.mode === "real") {
+        changed = true;
+        c.call.lastPolledAt = Date.now();
+        if (!(p instanceof Error)) {
+          const was = c.call.status;
+          c.call = { ...c.call, ...p, transcript: p.transcript?.length ? p.transcript : c.call.transcript };
+          if (p.status === "in-progress" && was === "dialling") audit(st, "Recorem", `${c.name} answered. Ava disclosed AI and recording.`, { candidateId: c.id });
+          if (p.status === "done") {
+            c.call.endedAt = Date.now();
+            c.stage = "interviewed";
+            c.scoreStatus = "pending";
+            audit(st, "Recorem", `Call with ${c.name} ended (${p.durationSecs ?? "?"}s). Transcript saved.`, { candidateId: c.id });
+          }
+          if (p.status === "failed") {
+            c.stage = "applied";
+            audit(st, "Recorem", `Call to ${c.name} failed: ${p.error}`, { candidateId: c.id });
+          }
+        }
+      }
+      if (c.scoreStatus === "pending" || (c.scoreStatus === "running" && Date.now() - (c.call.endedAt ?? Date.now()) > 180_000)) {
+        c.scoreStatus = "running";
+        c.call.endedAt ??= Date.now();
+        toScore.push(c.id);
+        changed = true;
+      }
+    }
+    return changed;
+  });
+
+  for (const id of toScore) after(() => runScoring(code, id));
+  return s;
+}
+
+async function runScoring(code: string, candidateId: string) {
+  const s = await getState(code);
+  if (!s) return;
+  const c = findC(s, candidateId);
+  const j = findJ(s, c.jobId);
+  try {
+    let score = await scoreCall(j, c.call.transcript, c.language, !!c.auto?.mockAI);
+    if (c.auto && score.by === "mock") score = jitterScore(score, c.auto.n);
+    await mutate(code, (st) => {
+      const cc = findC(st, candidateId);
+      cc.callScore = score;
+      cc.scoreStatus = "done";
+      if (cc.stage === "interviewed") cc.stage = "assessment";
+      if (cc.auto) cc.auto.nextAt = Date.now() + 6000;
+      audit(st, score.by === "claude" ? "Recorem AI" : "Recorem AI (simulated)", `Scored ${cc.name}'s interview: ${score.overall}/100, recommends “${score.recommendation.replace("_", " ")}”. A human decides.`, { candidateId });
+      audit(st, "Recorem", `Skills check link sent to ${cc.name}'s phone`, { candidateId });
+    });
+  } catch (e) {
+    await mutate(code, (st) => {
+      const cc = findC(st, candidateId);
+      cc.scoreStatus = "failed";
+      console.error("[score]", e);
+      audit(st, "Recorem", "Scoring failed. Use Retry scoring.", { candidateId });
+    });
+  }
+}
+
+/* -------------------------------------------------------------- actions */
+
+export type Action =
+  | { type: "job.update"; jobId: string; patch: Partial<Pick<Job, "steps" | "location" | "autoCall" | "title" | "pay" | "employer" | "jd">> }
+  | { type: "job.addStep"; jobId: string; stepType: Step["type"] }
+  | { type: "job.publish"; jobId: string; actor?: string }
+  | { type: "job.unpublish"; jobId: string }
+  | { type: "job.new"; jd: string }
+  | { type: "apply"; jobId: string; name: string; phone: string; language: "en" | "es"; consent: boolean; training?: boolean }
+  | { type: "call.start"; candidateId: string; actor?: string }
+  | { type: "call.end"; candidateId: string }
+  | { type: "score.retry"; candidateId: string }
+  | { type: "assess.start"; candidateId: string }
+  | { type: "assess.answer"; candidateId: string; index: number; answer: number; secs: number }
+  | { type: "assess.signal"; candidateId: string; signal: "tab" | "paste" }
+  | { type: "assess.submit"; candidateId: string }
+  | { type: "book"; candidateId: string; centre: string; slot: string }
+  | { type: "centre.checkin"; code: string; idPhoto: string | null }
+  | { type: "practical.save"; candidateId: string; items: { label: string; ok: boolean | null }[]; notes: string; photo: string | null; assessor: string; submit: boolean }
+  | { type: "decide"; candidateId: string; outcome: "advance" | "human_interview" | "not_now"; reason: string; by: string }
+  | { type: "offer"; candidateId: string }
+  | { type: "autopilot.start"; count: number; every: number; jobIds?: string[] }
+  | { type: "autopilot.stop" }
+  | { type: "human.request"; candidateId: string }
+  | { type: "coding.save"; candidateId: string; code: string; results: { name: string; ok: boolean; got: string }[]; submit: boolean };
+
+export async function act(code: string, a: Action): Promise<{ ok: true; candidateId?: string; jobId?: string } > {
+  switch (a.type) {
+    case "job.update":
+      await mutate(code, (s) => {
+        const j = findJ(s, a.jobId);
+        Object.assign(j, a.patch);
+        if (a.patch.location) audit(s, "Employer", `Location set to ${a.patch.location}; rules pack updated`, { jobId: j.id });
+      });
+      return { ok: true };
+    case "job.addStep":
+      await mutate(code, (s) => {
+        const j = findJ(s, a.jobId);
+        const i = j.steps.findIndex((x) => x.type === "human_review");
+        const st = mkStep(a.stepType);
+        if (a.stepType === "background_check" || i < 0) j.steps.push(st);
+        else j.steps.splice(i, 0, st);
+        if (a.stepType === "auto_reject") audit(s, "Employer", "Tried to add “Auto-reject below score”: blocked by platform red line", { jobId: j.id });
+      });
+      return { ok: true };
+    case "job.publish":
+      await mutate(code, (s) => {
+        const j = findJ(s, a.jobId);
+        const b = blocking(runChecks(j, j.steps));
+        if (b.length) throw new Error(`Fix ${b.length} blocking issue(s) first`);
+        if (!j.assessment || !j.blueprint) throw new Error("Generate the interview and assessment first");
+        j.status = "published";
+        j.publishedAt = Date.now();
+        audit(s, a.actor ?? "Employer", `Published ${j.title} at ${j.employer}. Candidates can apply on the jobs page.`, { jobId: j.id });
+      });
+      return { ok: true };
+    case "job.unpublish":
+      await mutate(code, (s) => {
+        findJ(s, a.jobId).status = "draft";
+      });
+      return { ok: true };
+    case "job.new": {
+      const id = sid("job");
+      await mutate(code, (s) => {
+        s.jobs.unshift({ id, slug: "custom", title: "New job", employer: "", location: "Dallas, TX", pay: "", jd: a.jd, status: "draft", generatedBy: null, generatedAt: null, steps: [], blueprint: null, assessment: null, autoCall: true, publishedAt: null });
+      });
+      return { ok: true, jobId: id };
+    }
+    case "apply": {
+      if (!a.consent) throw new Error("Consent is required for the AI call");
+      if (!a.name.trim() || normalisePhone(a.phone).length < 8) throw new Error("Name and phone are required");
+      let cid = "";
+      let auto = false;
+      await mutate(code, (s) => {
+        const j = findJ(s, a.jobId);
+        if (j.status !== "published") throw new Error("This job is not open");
+        const c = newCandidate(j, a.name.trim(), normalisePhone(a.phone), a.language);
+        c.consentTraining = !!a.training;
+        cid = c.id;
+        s.candidates.unshift(c);
+        auto = j.autoCall && j.steps.some((x) => x.type === "ai_call");
+        audit(s, "Candidate", `${c.name} applied for ${j.title}. Consent to AI call given (box ticked by candidate). Recorem AI training: ${c.consentTraining ? "opted in" : "not opted in"}.`, { candidateId: c.id, jobId: j.id });
+      });
+      if (auto) after(() => startCall(code, cid, "Recorem (auto-dial)"));
+      return { ok: true, candidateId: cid };
+    }
+    case "call.start":
+      await startCall(code, a.candidateId, a.actor ?? "Employer");
+      return { ok: true };
+    case "call.end":
+      await mutate(code, (s) => {
+        const c = findC(s, a.candidateId);
+        if (c.call.mode === "mock" && c.call.status === "in-progress" && c.call.startedAt) {
+          const el = (Date.now() - c.call.startedAt) / 1000;
+          c.call.script = c.call.script.filter((l) => l.t <= el);
+          c.call.startedAt = Date.now() - ((c.call.script.at(-1)?.t ?? 0) + 6) * 1000;
+          audit(s, "Employer", `Ended the simulated call with ${c.name}`, { candidateId: c.id });
+        }
+      });
+      return { ok: true };
+    case "score.retry":
+      await mutate(code, (s) => {
+        const c = findC(s, a.candidateId);
+        if (c.call.status === "done") c.scoreStatus = "pending";
+      });
+      return { ok: true };
+    case "assess.start":
+      await mutate(code, (s) => {
+        const c = findC(s, a.candidateId);
+        const n = findJ(s, c.jobId).assessment?.questions.length ?? 0;
+        if (!c.assessment.startedAt) {
+          c.assessment = { startedAt: Date.now(), submittedAt: null, answers: Array(n).fill(null), secs: Array(n).fill(0), tabSwitches: 0, pastes: 0, correct: null };
+          audit(s, "Candidate", `${c.name} started the skills check`, { candidateId: c.id });
+        }
+      });
+      return { ok: true };
+    case "assess.answer":
+      await mutate(code, (s) => {
+        const c = findC(s, a.candidateId);
+        c.assessment.answers[a.index] = a.answer;
+        c.assessment.secs[a.index] = (c.assessment.secs[a.index] ?? 0) + Math.max(0, Math.min(3600, a.secs));
+      });
+      return { ok: true };
+    case "assess.signal":
+      await mutate(code, (s) => {
+        const c = findC(s, a.candidateId);
+        if (a.signal === "tab") c.assessment.tabSwitches++;
+        else c.assessment.pastes++;
+        audit(s, "Integrity", `${c.name}: ${a.signal === "tab" ? "left the test tab" : "paste detected"} (signal only, not a penalty)`, { candidateId: c.id });
+      });
+      return { ok: true };
+    case "assess.submit":
+      await mutate(code, (s) => {
+        const c = findC(s, a.candidateId);
+        const qs = findJ(s, c.jobId).assessment?.questions ?? [];
+        c.assessment.submittedAt = Date.now();
+        c.assessment.correct = qs.filter((q, i) => c.assessment.answers[i] === q.answerIndex).length;
+        audit(s, "Recorem", `${c.name} finished the skills check: ${c.assessment.correct}/${qs.length}`, { candidateId: c.id });
+      });
+      return { ok: true };
+    case "book":
+      await mutate(code, (s) => {
+        const c = findC(s, a.candidateId);
+        const codeStr = Math.random().toString(36).slice(2, 8).toUpperCase().replace(/[O0I1]/g, "7");
+        c.booking = { centre: a.centre, slot: a.slot, code: codeStr, checkedInAt: null, idPhoto: null };
+        c.stage = "booked";
+        audit(s, "Candidate", `${c.name} booked ${a.slot} at ${a.centre} (booking ${codeStr})`, { candidateId: c.id });
+      });
+      return { ok: true };
+    case "centre.checkin": {
+      let cid = "";
+      await mutate(code, (s) => {
+        const c = s.candidates.find((x) => x.booking?.code === a.code.trim().toUpperCase());
+        if (!c || !c.booking) throw new Error("Booking code not found");
+        cid = c.id;
+        c.booking.checkedInAt = Date.now();
+        c.booking.idPhoto = a.idPhoto;
+        const pr = findJ(s, c.jobId).assessment?.practical;
+        c.practical ??= { items: (pr?.checklist ?? []).map((label) => ({ label, ok: null })), notes: "", photo: null, assessor: "Angela Moore (certified assessor)", passed: null, submittedAt: null };
+        audit(s, "Partner centre", `${c.name} checked in at ${c.booking.centre}. Photo ID ${a.idPhoto ? "captured" : "seen"}.`, { candidateId: c.id });
+      });
+      return { ok: true, candidateId: cid };
+    }
+    case "practical.save":
+      await mutate(code, (s) => {
+        const c = findC(s, a.candidateId);
+        const passed = a.items.every((i) => i.ok === true);
+        c.practical = { items: a.items, notes: a.notes, photo: a.photo, assessor: a.assessor, passed: a.submit ? passed : null, submittedAt: a.submit ? Date.now() : null };
+        if (a.submit) {
+          c.stage = "practical_done";
+          audit(s, "Partner centre", `${a.assessor} submitted the practical for ${c.name}: ${a.items.filter((i) => i.ok).length}/${a.items.length} items observed`, { candidateId: c.id });
+        }
+      });
+      return { ok: true };
+    case "decide":
+      if (a.outcome === "not_now" && a.reason.trim().length < 5) throw new Error("A reason is required");
+      await mutate(code, (s) => {
+        const c = findC(s, a.candidateId);
+        c.decision = { by: a.by, outcome: a.outcome, reason: a.reason.trim(), at: Date.now() };
+        c.stage = "decided";
+        audit(s, a.by, `Decision for ${c.name}: ${a.outcome.replace("_", " ")}${a.reason ? ` (“${a.reason.trim()}”)` : ""}`, { candidateId: c.id });
+      });
+      return { ok: true };
+    case "coding.save":
+      await mutate(code, (s) => {
+        const c = findC(s, a.candidateId);
+        const passed = a.results.filter((r) => r.ok).length;
+        const prev = c.coding;
+        c.coding = { code: a.code.slice(0, 20000), results: a.results, passed, total: a.results.length, runs: (prev?.runs ?? 0) + (a.submit ? 0 : 1), submittedAt: a.submit ? Date.now() : null };
+        if (a.submit) audit(s, "Recorem", `${c.name} submitted the coding task: ${passed}/${a.results.length} tests pass after ${c.coding.runs} test runs`, { candidateId: c.id });
+        else if (!prev || prev.passed !== passed) audit(s, "Candidate", `${c.name} ran the tests: ${passed}/${a.results.length} pass`, { candidateId: c.id });
+      });
+      return { ok: true };
+    case "offer":
+      await mutate(code, (s) => {
+        const c = findC(s, a.candidateId);
+        c.offerAt = Date.now();
+        c.stage = "offered";
+        audit(s, "Employer", `Conditional offer sent to ${c.name}`, { candidateId: c.id });
+      });
+      return { ok: true };
+    case "autopilot.start":
+      await mutate(code, (s) => {
+        const ids = (a.jobIds?.length ? a.jobIds : s.jobs.filter((j) => j.status === "published").map((j) => j.id));
+        const count = Math.max(1, Math.min(50, Math.round(a.count)));
+        const every = Math.max(2000, Math.min(60_000, Math.round(a.every)));
+        s.autopilot = { jobIds: ids, remaining: count, every, nextAt: Date.now() + 1000, mockAI: true, n: s.autopilot?.n ?? 0 };
+        audit(s, "Presenter", `Autopilot on: ${count} simulated candidates, one every ${Math.round(every / 1000)}s. They never get real calls and never get decisions without a person.`);
+      });
+      return { ok: true };
+    case "autopilot.stop":
+      await mutate(code, (s) => {
+        if (s.autopilot) s.autopilot.remaining = 0;
+        audit(s, "Presenter", "Autopilot stopped");
+      });
+      return { ok: true };
+    case "human.request":
+      await mutate(code, (s) => {
+        const c = findC(s, a.candidateId);
+        if (c.humanRequested) return false;
+        c.humanRequested = true;
+        audit(s, "Candidate", `${c.name} asked to speak with a person. Routed to the Recorem review team; nothing about this counts against them.`, { candidateId: c.id });
+      });
+      return { ok: true };
+  }
+}
+
