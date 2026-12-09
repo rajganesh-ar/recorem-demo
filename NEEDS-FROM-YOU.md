@@ -16,11 +16,19 @@ Everything works without any of this, in simulated mode, and the screens label w
 
 | # | What | Where | What to set | Cost (rough) |
 |---|---|---|---|---|
-| 6 | **Twilio account + one US voice number** | twilio.com | Turn on geo permissions for any non-US numbers you'll call (India, UAE, Singapore) | About $1.15/month + about $0.014/min |
-| 7 | **ElevenLabs account, Agents** | elevenlabs.io | Create agent "Ava"; Security tab → allow overrides for System prompt, First message, Language; add Spanish | Creator plan or higher; about $0.08–0.10/min |
+| 6 | **Twilio free trial + one voice number** | twilio.com | Free trial works on the $10 budget: calls only go to numbers verified in Twilio (max 5), only within your sign-up country, with a short "trial account" message first | $0 on trial |
+| 7 | **ElevenLabs Starter, Agents** | elevenlabs.io | Create agent "Ava"; Security tab → allow overrides for System prompt, First message, Language; add Spanish | About $6/month, 75 min (about 10 demo calls) |
 | 8 | **Import the Twilio number into ElevenLabs** and assign it to Ava | ElevenLabs → Phone numbers | `ELEVENLABS_API_KEY`, `ELEVENLABS_AGENT_ID`, `ELEVENLABS_PHONE_NUMBER_ID` | – |
-| 9 | **Call allowlist**: phone numbers of people who agreed to take a demo call | You | `CALL_ALLOWLIST=+1…,+971…` (E.164, comma-separated). Everyone else gets the simulated call | – |
+| 9 | **Real calls in a meeting** | Session page → "Real calls for this session" → Turn on (asks for the demo passcode) | Optional `CALL_ALLOWLIST` for numbers that should always get real calls | – |
 | 10 | Optional webhook | ElevenLabs → post-call webhook `https://<name>.up.railway.app/api/webhooks/elevenlabs` | `ELEVENLABS_WEBHOOK_SECRET` | – |
+
+## Client meeting flow: the client enters their number and gets a call
+
+1. Before the meeting: start the demo, then on the session page turn on **Real calls for this session** (asks for your demo passcode). It turns off by itself after 2 hours.
+2. On a Twilio trial only: in the Twilio console, **Phone Numbers → Verified Caller IDs → Add**, type the client's number, and the client reads out (or types) the code Twilio texts them. About a minute. The client must be in your Twilio sign-up country. Remove old numbers afterwards (5 maximum).
+3. The client scans the candidate QR code, picks the job, types their number, ticks consent and applies. Ava calls within seconds.
+
+Upgrading Twilio later removes step 2 and the country limit.
 
 ## Decisions only you can make
 

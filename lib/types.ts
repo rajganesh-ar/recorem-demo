@@ -248,6 +248,7 @@ export interface DemoState {
   audit: AuditEvent[];
   generating: { jobId: string; startedAt: number } | null;
   scenario: string;
+  realCallsUntil?: number | null; // presenter switch: real calls to any consenting applicant in this session until this time
   autopilot: { jobIds: string[]; remaining: number; every: number; nextAt: number; mockAI: boolean; n: number } | null;
 }
 

@@ -55,7 +55,7 @@ Nothing to set up by hand: section d) adds a Postgres service in the same Railwa
    - `ELEVENLABS_API_KEY`
    - `ELEVENLABS_AGENT_ID` (from the agent's URL or settings)
    - `ELEVENLABS_PHONE_NUMBER_ID` (from Phone numbers)
-5. **`CALL_ALLOWLIST`:** the E.164 numbers of people who agreed to take part, comma-separated, for example `+12145550100,+971501234567`. **Only these numbers get a real call.** Anyone else who applies gets the simulated call. This keeps the "call only consenting people" rule and stops strangers spending your call credit.
+5. **Who gets a real call:** turn on **Real calls for this session** on the session page (passcode required, auto-off after 2 hours). Then anyone who applies in that session with consent gets a real call; every other session stays simulated. Optional `CALL_ALLOWLIST` (comma-separated E.164 numbers) always gets real calls. Simulated applicants never do. On a Twilio trial, the number must also be verified in Twilio.
 6. **Optional webhook:**
    - In ElevenLabs Agents settings, add the post-call webhook `https://<your-domain>/api/webhooks/elevenlabs`.
    - Put its secret in `ELEVENLABS_WEBHOOK_SECRET`.
@@ -71,7 +71,7 @@ The app is a normal Node server (`next start`) on one Railway service, plus a Ra
 3. **Add the database:** in the project, **+ New → Database → PostgreSQL**.
 4. **Variables:** in the app service → Variables, add:
    - `DATABASE_URL` = `${{Postgres.DATABASE_URL}}` (a reference to the database service)
-   - every key from `.env.example` that you have: `ANTHROPIC_API_KEY`, the three `ELEVENLABS_…` values, `CALL_ALLOWLIST`
+   - every key from `.env.example` that you have: `ANTHROPIC_API_KEY`, the three `ELEVENLABS_…` values, optional `CALL_ALLOWLIST`
    - `DEMO_PASSCODE`, which is required to start or reset a session
    - `CLAUDE_EFFORT=low` if you want faster drafting on stage
 5. **Public URL:** app service → Settings → Networking → **Generate Domain**. You get `https://<name>.up.railway.app`.

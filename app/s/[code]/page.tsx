@@ -28,6 +28,14 @@ export default function Hub({ params }: { params: Promise<{ code: string }> }) {
     setMsg(r.ok ? `Ready: ${sc.title}` : "Reset failed.");
     setShowScript(true);
   };
+  const realOn = !!state?.realCallsUntil && state.realCallsUntil > Date.now();
+  const setReal = async (on: boolean) => {
+    const passcode = prompt(on ? "Demo passcode to turn on real calls" : "Demo passcode to turn off real calls") ?? "";
+    if (!passcode) return;
+    const r = await fetch(`/api/s/${code}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ passcode, realCalls: on }) });
+    const j = await r.json().catch(() => ({}));
+    setMsg(r.ok ? (on ? "Real calls on for 2 hours." : "Real calls off.") : j.error ?? "Failed.");
+  };
   const cur = scenarioById(state?.scenario ?? "full");
   const ap = state?.autopilot;
   return (
@@ -101,6 +109,23 @@ export default function Hub({ params }: { params: Promise<{ code: string }> }) {
             )}
             <span className="note" style={{ flexBasis: "100%" }}>Simulated candidates never get real calls and stop at every human decision.</span>
           </div>
+        </div>
+        <div className={`card realcalls ${realOn ? "on" : ""}`} style={{ marginTop: 14, padding: 14, display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+          <i className="ti ti-phone-call" style={{ fontSize: 24, color: realOn ? "var(--ok)" : "var(--acc)" }} />
+          <div style={{ flex: 1, minWidth: 260 }}>
+            <b style={{ fontSize: 14.5 }}>Real calls for this session</b>{" "}
+            {realOn ? <span className="chip ok">On until {new Date(state!.realCallsUntil!).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span> : <span className="chip">Off: applicants get the simulated call</span>}
+            <div className="note" style={{ marginTop: 3 }}>
+              {modes?.voice !== "real"
+                ? "Needs the ElevenLabs keys on the server first (see NEEDS-FROM-YOU.md)."
+                : "When on, anyone who applies in this session, enters their number and ticks consent gets a real call from Ava. Turns off by itself after 2 hours. Simulated applicants never get real calls. On a Twilio trial, verify the number in Twilio first."}
+            </div>
+          </div>
+          {realOn ? (
+            <button className="btn" onClick={() => setReal(false)}><i className="ti ti-phone-off" /> Turn off</button>
+          ) : (
+            <button className="btn pri" disabled={modes?.voice !== "real"} onClick={() => setReal(true)}><i className="ti ti-phone" style={{ color: "#fff" }} /> Turn on</button>
+          )}
         </div>
         <div className="devs" style={{ marginTop: 20 }}>
           {DEVICES.map((d) => {

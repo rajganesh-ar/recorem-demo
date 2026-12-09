@@ -21,7 +21,8 @@ export const normalisePhone = (p: string) => {
 };
 
 /** Real calls only go to numbers on the allowlist (people who agreed to take part). */
-export const canCallReal = (phone: string) => voiceMode === "real" && allow.includes(normalisePhone(phone));
+/** Real call if voice is configured AND (the session switch is on OR the number is on the allowlist). */
+export const canCallReal = (phone: string, sessionOn = false) => voiceMode === "real" && (sessionOn || allow.includes(normalisePhone(phone)));
 
 export function agentPrompt(job: Job, c: Candidate) {
   const bp = job.blueprint!;

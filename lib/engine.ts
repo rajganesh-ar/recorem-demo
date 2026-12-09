@@ -26,6 +26,7 @@ async function startCall(code: string, candidateId: string, actor: string) {
   // 1) mark dialling
   let job!: Job;
   let cand!: Candidate;
+  let sessionOn = false;
   await mutate(code, (s) => {
     const c = findC(s, candidateId);
     if (["dialling", "in-progress", "processing"].includes(c.call.status)) return false;
@@ -35,12 +36,13 @@ async function startCall(code: string, candidateId: string, actor: string) {
     c.scoreStatus = "none";
     c.stage = "calling";
     cand = structuredClone(c);
+    sessionOn = !!s.realCallsUntil && s.realCallsUntil > Date.now() && !c.auto;
     audit(s, actor, `Call to ${c.name} started`, { candidateId });
   });
   if (!cand) return;
 
   // 2) real call or simulated call
-  if (canCallReal(cand.phone)) {
+  if (canCallReal(cand.phone, sessionOn)) {
     try {
       const r = await placeCall(job, cand);
       await mutate(code, (s) => {
@@ -61,7 +63,7 @@ async function startCall(code: string, candidateId: string, actor: string) {
       const c = findC(s, candidateId);
       const j = findJ(s, c.jobId);
       c.call = { ...c.call, status: "in-progress", mode: "mock", startedAt: Date.now() + 3000, script: mockScript(j.slug === "custom" ? "cna" : j.slug, c.name, j.title, j.employer, c.language) };
-      audit(s, "Recorem", `Simulated call (${voiceMode === "real" ? "number not on the call allowlist" : "voice keys not configured"})`, { candidateId });
+      audit(s, "Recorem", `Simulated call (${voiceMode === "real" ? "real calls are off for this session and the number is not on the allowlist" : "voice keys not configured"})`, { candidateId });
     });
   }
 }

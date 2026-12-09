@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
 import { tick } from "@/lib/engine";
 import { publicState } from "@/lib/state";
-import { resetState } from "@/lib/store";
+import { mutate, resetState } from "@/lib/store";
+import { audit } from "@/lib/state";
+import { voiceMode } from "@/lib/voice";
 import { modes } from "@/lib/modes";
 
 export const dynamic = "force-dynamic";
@@ -24,5 +26,19 @@ export async function POST(req: Request, { params }: { params: Promise<{ code: s
   const { passcode, scenario } = (await req.json().catch(() => ({}))) as { passcode?: string; scenario?: string };
   if (process.env.DEMO_PASSCODE && passcode !== process.env.DEMO_PASSCODE) return NextResponse.json({ error: "Wrong passcode" }, { status: 401 });
   await resetState(code.toUpperCase(), scenario ?? "full");
+  return NextResponse.json({ ok: true });
+}
+
+/** Presenter switch: real calls for every consenting applicant in this session (2 hours). Needs DEMO_PASSCODE. */
+export async function PATCH(req: Request, { params }: { params: Promise<{ code: string }> }) {
+  const { code } = await params;
+  const { passcode, realCalls } = (await req.json().catch(() => ({}))) as { passcode?: string; realCalls?: boolean };
+  if (!process.env.DEMO_PASSCODE) return NextResponse.json({ error: "Set DEMO_PASSCODE on the server before turning on real calls." }, { status: 400 });
+  if (passcode !== process.env.DEMO_PASSCODE) return NextResponse.json({ error: "Wrong passcode" }, { status: 401 });
+  if (realCalls && voiceMode !== "real") return NextResponse.json({ error: "Phone calls aren't configured yet (ElevenLabs keys missing)." }, { status: 400 });
+  await mutate(code.toUpperCase(), (s) => {
+    s.realCallsUntil = realCalls ? Date.now() + 2 * 60 * 60 * 1000 : null;
+    audit(s, "Presenter", realCalls ? "Real calls on for this session (2 hours): applicants who give consent get a real call from Ava" : "Real calls off for this session");
+  });
   return NextResponse.json({ ok: true });
 }

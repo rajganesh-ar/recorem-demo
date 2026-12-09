@@ -311,3 +311,4 @@ body{background:
 .steps6 li.now{border:2px solid transparent;background:linear-gradient(#fff,#fff) padding-box,var(--grad) border-box;box-shadow:0 12px 28px -14px #7B75FF99}
 .steps6 li.now .k{background:var(--grad2);box-shadow:var(--glow)}
 .steps6 li.done .k{background:linear-gradient(135deg,#12A065 0%,#0B7A4B 100%)}
+.realcalls.on{border:2px solid transparent;background:linear-gradient(#fff,#fff) padding-box,linear-gradient(135deg,#12A065,#1DDBFF) border-box}
