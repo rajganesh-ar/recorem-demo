@@ -563,6 +563,17 @@ function SecureOffer({ c, act }: { c: Candidate; act: Act }) {
     <div className="card pad secure-offer">
       <b><i className="ti ti-device-desktop-check" /> Strictest mode: Recorem Secure for Windows</b>
       <p style={{ fontSize: 13.5, margin: "4px 0 8px" }}>A small desktop app locks the PC for the test: full screen, no app switching, and interview-help or remote tools closed first. You see everything it checks, and you can leave at any time.</p>
+      {!(sec?.pairedAt && !sec?.exitedAt) && (
+        <ol className="secure-steps">
+          <li>
+            <a className="btn ghost sm" href="/download/RecoremSecure.exe" download>
+              <i className="ti ti-download" /> Download Recorem Secure for Windows (6.7 MB)
+            </a>
+            <div className="note">Windows 10 or 11. No install needed: open the file. This demo app isn't signed yet, so if Windows warns, choose More info, then Run anyway.</div>
+          </li>
+          <li>Get your code below and type it into the app.</li>
+        </ol>
+      )}
       {!sec ? (
         <button
           className="btn"

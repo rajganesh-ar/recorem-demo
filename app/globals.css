@@ -389,3 +389,5 @@ body{background:
 /* Recorem Secure offer */
 .secure-offer { margin-top: 12px; background: #f6f7ff; }
 .paircode { font-size: 24px; letter-spacing: .12em; font-weight: 700; margin: 4px 0; user-select: all; }
+.secure-steps { margin: 4px 0 10px; padding-left: 20px; font-size: 13.5px; }
+.secure-steps li { margin-bottom: 6px; }
