@@ -17,7 +17,14 @@ export default function CandidatePage({ params }: { params: Promise<{ code: stri
   const key = `recorem-cand-${code}`;
   const [cid, setCid] = useState<string | null>(null);
   const [jobId, setJobId] = useState<string | null>(null);
-  useEffect(() => setCid(localStorage.getItem(key)), [key]);
+  useEffect(() => {
+    // opened by the Recorem Secure desktop app: ?cid=…&secure=1
+    const q = new URLSearchParams(location.search);
+    const fromApp = q.get("cid");
+    if (fromApp) localStorage.setItem(key, fromApp);
+    if (q.get("secure") === "1") sessionStorage.setItem("recorem-secure", "1");
+    setCid(fromApp ?? localStorage.getItem(key));
+  }, [key]);
   if (!state) return <Loading />;
   const me = state.candidates.find((c) => c.id === cid);
   const clear = () => {
@@ -92,7 +99,7 @@ function JobList({ s, pick }: { s: DemoState; pick: (id: string) => void }) {
 }
 
 /** Expert interviews for software roles are booked as a video call rather than a centre visit. */
-const isVideo = (centre: string) => /video call/i.test(centre);
+const isVideo = (centre: string) => /video/i.test(centre);
 
 const INDIA = /india|chennai|bengaluru|bangalore|mumbai|delhi|hyderabad|pune|kolkata|kochi|coimbatore|noida|gurgaon|gurugram/i;
 
@@ -418,7 +425,7 @@ function Coding({ c, job, act }: { c: Candidate; job: Job; act: ReturnType<typeo
 function Book({ c, job, act }: { c: Candidate; job: Job; act: ReturnType<typeof useDemo>["act"] }) {
   const p = job.assessment!.practical;
   const expert = !job.steps.some((x) => x.type === "practical_centre");
-  const centres = expert ? ["Video call with a senior engineer"] : job.slug === "electrician" ? ["DFW Trades Academy, Dallas", "North Texas Electrical JATC, Irving"] : ["Recorem Partner Centre, Dallas (Medical District)", "Tarrant Skills Hub, Fort Worth"];
+  const centres = expert ? ["AI video interview with Ava (start now)", "Video call with a senior engineer"] : job.slug === "electrician" ? ["DFW Trades Academy, Dallas", "North Texas Electrical JATC, Irving"] : ["Recorem Partner Centre, Dallas (Medical District)", "Tarrant Skills Hub, Fort Worth"];
   const day = new Date(Date.now() + 86400000).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
   const slots = [`Today, in 15 minutes`, `${day}, 9:00 AM`, `${day}, 1:30 PM`];
   const [centre, setCentre] = useState(centres[0]);

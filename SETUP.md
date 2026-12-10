@@ -81,6 +81,26 @@ What the step does:
 - Nothing is recorded. Photos stay in the session and go when it's reset.
 - Browsers need camera and microphone permission. The page must be on https (Railway is) or localhost.
 
+### c2b) Two AIs in the video step
+Software and AI/ML candidates choose how to do the video interview when they book:
+
+**1. "AI video interview with Ava (start now)": Ava runs the interview.**
+- The candidate takes the identity photos, then talks with Ava in the browser. Their camera and the integrity checks stay on.
+- Ava asks the five "explain your own work" questions. She adds up to two follow-ups that go deeper into each answer, and never hints, judges or accuses.
+- When it ends, Recorem AI scores the transcript against those questions. The reviewer sees the score, the transcript and the integrity signals, and decides.
+- Uses the same ElevenLabs agent as the phone call (`ELEVENLABS_API_KEY`, `ELEVENLABS_AGENT_ID`). No phone number is involved, and the overrides you already enabled are enough.
+- Without the voice keys, Ava is simulated: the browser reads her questions aloud and captions the answers.
+
+**2. "Video call with a senior engineer": a person interviews, and Recorem AI assists.**
+- Both sides have **live captions** (on by default). These use the browser's built-in speech recognition in Chrome, Edge or Safari.
+- The interviewer's **Recorem AI assistant** panel updates about every 25 seconds as the transcript grows. It shows:
+  - which planned questions are covered;
+  - 2–3 suggested next questions;
+  - "worth checking" items, where something said now doesn't match the earlier answers or code.
+- It never judges personality, emotion or accent, and never recommends hiring or rejecting.
+
+The candidate's consent text names whichever of the two applies.
+
 ### c3) Fair-test checks (skills check, coding task, video interview)
 No keys needed. Before the skills check, the candidate sees what is checked and what isn't, and gives consent. Then a camera check runs: face in view, one person, real camera, screens, microphone. The test starts in full screen.
 
@@ -104,6 +124,39 @@ During the video interview, the candidate's camera gets the same face checks, pl
 - Face detection loads from a public CDN (jsdelivr and Google storage) the first time.
 
 **What it can't stop:** a second device out of camera view, a hidden earpiece, or a well-prepared helper. The video interview's "explain your own work" questions are the main check for those.
+
+### c4) Recorem Secure: the Windows lockdown app (demo)
+The folder `secure-app/` is a small Windows desktop app built with Tauri and Rust. It locks the PC for the skills check and coding task.
+
+**Flow:**
+1. On the pre-test screen, the candidate clicks **Get a code for the desktop app** and sees a code like `MMR5-K7Q2XB`.
+2. They open Recorem Secure and type the code. The app pairs with the session, checks the PC, and asks them to close anything flagged. It can close those apps for them.
+3. They click **Lock this PC and start**. The app goes full screen and loads the same test inside its window.
+
+**While locked:**
+- **Blocked:** the Windows key, Alt+Tab, Alt+Esc, Ctrl+Esc, Alt+F4 and Print Screen. Ctrl+Alt+Del can't be blocked by any app.
+- **Protected:** the app's own window is hidden from screen capture, so a helper on a screen share sees nothing, and the clipboard is cleared.
+- **Pauses the test:** a flagged program starting mid-test. It stays paused until that program is closed.
+- **Noted for the reviewer:** focus loss, blocked keys and leaving secure mode. These appear on the **Integrity signals** card, with the PC name and what was closed first.
+
+**What it checks, every 3 s:**
+- programs by name: live interview-answer tools (Parakeet, Final Round, Interview Coder, Cluely, LockedIn and others), AI assistants, remote-control tools, and screen-share, recording and messaging apps;
+- **windows hidden from screen capture**, which is how live-answer overlays avoid being seen;
+- remote desktop sessions, virtual machines, extra monitors and active virtual audio devices.
+
+**Build it** (Rust, Node and Visual Studio C++ tools are installed on this PC):
+```powershell
+cd secure-app
+npm install
+npm run build
+```
+The installer appears in `secure-app/src-tauri/target/release/bundle/nsis/`. If the installer step fails to download its tool from GitHub, the app still works on its own: `secure-app/src-tauri/target/release/recorem-secure.exe` (Windows 10/11 already has the WebView2 it needs). `recorem-secure.exe --scan` prints the PC check without locking anything. Use `npm run dev` to run it without installing. Under **Server** on the first screen you can point it at `http://localhost:3100` for local testing.
+
+**Limits (say these honestly in demos):**
+- It can't see a phone or a second laptop, including Parakeet's phone mode. The camera and the "explain your own work" interview cover that.
+- A renamed tool is still caught if it hides its window from capture, but not otherwise.
+- It isn't code-signed, so Windows SmartScreen warns on install. Signing (Azure Trusted Signing, about $10 a month) is yours to set up.
+- Windows only for now. A Mac version needs different system permissions.
 
 ### d) Railway (hosting)
 The app is a normal Node server (`next start`) on one Railway service, plus a Railway Postgres database. `railway.json` in this folder sets the build, the start command, a health check on `/api/session` and **1 replica**.

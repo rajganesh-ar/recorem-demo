@@ -7,7 +7,7 @@ import { getState, mutate } from "./store";
 import { audit, newCandidate } from "./state";
 import { canCallReal, fetchConversation, normalisePhone, placeCall, voiceMode } from "./voice";
 import { mockScript, mkStep, sid } from "./seed";
-import { scoreCall } from "./ai";
+import { scoreCall, scoreVideoInterview } from "./ai";
 import { blocking, runChecks } from "./rules";
 import { autopilotDue, autopilotStep, jitterScore } from "./autopilot";
 
@@ -173,6 +173,52 @@ async function runScoring(code: string, candidateId: string) {
   }
 }
 
+/* ----------------------------------------------- AI video interview scoring */
+
+async function finishAiVideo(code: string, candidateId: string) {
+  try {
+    // Prefer the full transcript from the voice service once it has processed the conversation.
+    const s0 = await getState(code);
+    const conv = s0?.candidates.find((x) => x.id === candidateId)?.video?.ai?.conversationId;
+    if (conv && voiceMode === "real") {
+      for (let i = 0; i < 12; i++) {
+        const r = await fetchConversation(conv).catch(() => null);
+        if (r && (r.status === "done" || r.status === "failed")) {
+          if (r.transcript?.length) {
+            await mutate(code, (s) => {
+              const v = findC(s, candidateId).video!;
+              v.transcript = r.transcript;
+            });
+          }
+          break;
+        }
+        await new Promise((ok) => setTimeout(ok, 5000));
+      }
+    }
+    const s1 = (await getState(code))!;
+    const c = s1.candidates.find((x) => x.id === candidateId)!;
+    const job = s1.jobs.find((j) => j.id === c.jobId)!;
+    const score = await scoreVideoInterview(job, c);
+    await mutate(code, (s) => {
+      const cc = findC(s, candidateId);
+      const v = cc.video!;
+      v.ai = { ...v.ai!, score, scoreStatus: "done" };
+      if (!cc.practical?.submittedAt) {
+        cc.practical = { items: [], notes: `AI video interview with Ava: ${score.overall}/100. ${score.summary}`, photo: null, assessor: "Ava (AI interviewer) · scored by Recorem AI", passed: null, submittedAt: Date.now() };
+        cc.stage = "practical_done";
+      }
+      audit(s, score.by === "claude" ? "Recorem AI" : "Recorem AI (simulated)", `Scored ${cc.name}'s AI video interview: ${score.overall}/100. A human reviewer decides.`, { candidateId });
+    });
+  } catch (e) {
+    console.error("[aivideo]", e);
+    await mutate(code, (s) => {
+      const v = findC(s, candidateId).video;
+      if (v?.ai) v.ai.scoreStatus = "failed";
+      audit(s, "Recorem", "Scoring the AI video interview failed.", { candidateId });
+    });
+  }
+}
+
 /* -------------------------------------------------------------- actions */
 
 export type Action =
@@ -203,7 +249,10 @@ export type Action =
   | { type: "video.identity"; candidateId: string; result: "same" | "unsure" | "different"; snapshot: string | null; by: string }
   | { type: "proctor.consent"; candidateId: string; declined: boolean; camera: boolean; env: ProctorEnv | null }
   | { type: "proctor.event"; candidateId: string; phase: ProctorPhase; kind: ProctorKind; detail?: string; snap?: string | null }
-  | { type: "proctor.snap"; candidateId: string; phase: ProctorPhase; img: string };
+  | { type: "proctor.snap"; candidateId: string; phase: ProctorPhase; img: string }
+  | { type: "video.line"; candidateId: string; role: "agent" | "user"; text: string }
+  | { type: "secure.code"; candidateId: string }
+  | { type: "aivideo.end"; candidateId: string; conversationId: string | null; reason?: string };
 
 export function ensureProctor(c: Candidate): ProctorRun {
   c.proctor ??= { consentAt: null, declined: false, camera: false, env: null, counts: {}, byPhase: {}, events: [], snaps: [] };
@@ -492,6 +541,40 @@ export async function act(code: string, a: Action): Promise<{ ok: true; candidat
         p.snaps = [...p.snaps, { at: Date.now(), phase: a.phase, img: a.img }].slice(-8);
       });
       return { ok: true };
+    case "secure.code":
+      await mutate(code, (s) => {
+        const c = findC(s, a.candidateId);
+        if (c.secure) return false;
+        const pick = (n: number) => Array.from({ length: n }, () => "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[Math.floor(Math.random() * 32)]).join("");
+        c.secure = { pairCode: `${code}-${pick(6)}`, token: crypto.randomUUID(), createdAt: Date.now(), pairedAt: null, lastSeenAt: null, exitedAt: null, device: null, open: [], closed: [] };
+        audit(s, "Candidate", `${c.name} chose to take the tests in the Recorem Secure desktop app`, { candidateId: c.id });
+      });
+      return { ok: true };
+    case "video.line":
+      if (!a.text.trim()) return { ok: true };
+      await mutate(code, (s) => {
+        const v = ensureVideo(code, findC(s, a.candidateId));
+        v.startedAt ??= Date.now();
+        const t = Math.round((Date.now() - v.startedAt) / 1000);
+        v.transcript = [...(v.transcript ?? []), { role: a.role, text: a.text.trim().slice(0, 600), t }].slice(-300);
+      });
+      return { ok: true };
+    case "aivideo.end": {
+      let go = false;
+      await mutate(code, (s) => {
+        const c = findC(s, a.candidateId);
+        const v = ensureVideo(code, c);
+        if (!v.ai || v.ai.status !== "live") return false;
+        go = true;
+        v.ai.status = "done";
+        v.ai.endedAt = Date.now();
+        v.ai.conversationId = a.conversationId ?? v.ai.conversationId;
+        v.ai.scoreStatus = "running";
+        audit(s, "Recorem", `${c.name}'s AI video interview with Ava ended${a.reason ? ` (${a.reason})` : ""}. Recorem AI is scoring it; a person decides.`, { candidateId: c.id });
+      });
+      if (go) after(() => finishAiVideo(code, a.candidateId));
+      return { ok: true };
+    }
     case "human.request":
       await mutate(code, (s) => {
         const c = findC(s, a.candidateId);

@@ -2,7 +2,7 @@ import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
-import type { Assessment, Blueprint, CallScore, Candidate, Job, Line, StepType } from "./types";
+import type { Assessment, Blueprint, CallScore, Candidate, CopilotNote, Job, Line, StepType } from "./types";
 import { ASSESSMENTS, BLUEPRINTS, STEPS, guessSlug, metaFor, sid } from "./seed";
 
 export const aiMode: "claude" | "mock" = process.env.ANTHROPIC_API_KEY ? "claude" : "mock";
@@ -211,6 +211,75 @@ export async function followUps(job: Job, c: Candidate): Promise<{ questions: { 
   return { by: "claude", questions: g.questions.slice(0, 5) };
 }
 
+/* ------------------------------------------- live assistant for human interviewers */
+
+const CopilotSchema = z.object({
+  coverage: z.array(z.object({ topic: z.string().describe("Short name of a planned question or rubric area"), status: z.enum(["not_yet", "partial", "covered"]), note: z.string().describe("One short sentence on what the candidate has shown so far") })),
+  next: z.array(z.object({ q: z.string().describe("A question the interviewer could ask next, spoken, one sentence"), why: z.string().describe("Why, in a few words") })).describe("2 or 3 items"),
+  checks: z.array(z.object({ said: z.string().describe("What the candidate said in this interview, short quote"), earlier: z.string().describe("The earlier evidence it doesn't match, or that needs more detail"), ask: z.string().describe("A neutral question to clear it up") })).describe("0-3 items; only real mismatches or vague claims"),
+  summary: z.string().describe("Two sentences: how the interview is going against the plan, neutral"),
+});
+
+const COPILOT_SYSTEM = `You are the Recorem AI interview assistant. A human expert is interviewing a candidate on video right now. You read the live transcript and the candidate's earlier evidence, and help the interviewer run a fair, thorough interview.
+- Track which planned questions and rubric areas are covered, partly covered or not yet asked.
+- Suggest the next 2-3 questions: deeper probes into the candidate's OWN earlier work (their code, their phone answers), or areas not yet covered.
+- "checks": only where something said now doesn't match the earlier evidence, or a claim is vague enough that a concrete follow-up would help. Phrase the ask neutrally. Never accuse anyone of cheating or lying.
+- Never judge personality, emotions, confidence, accent, appearance or protected characteristics. Never recommend hiring or rejecting; the interviewer and a reviewer decide.
+- The transcript comes from live speech recognition and may contain errors. Be brief.`;
+
+export async function copilotAssist(job: Job, c: Candidate): Promise<CopilotNote> {
+  const lines = c.video?.transcript ?? [];
+  const plan = (c.video?.followups ?? []).map((f) => f.q);
+  if (aiMode === "mock") {
+    await new Promise((r) => setTimeout(r, 900));
+    const said = lines.filter((l) => l.role === "user").map((l) => l.text.toLowerCase()).join(" ");
+    const asked = lines.filter((l) => l.role === "agent").map((l) => l.text.toLowerCase()).join(" ");
+    const topics = plan.length ? plan : (job.blueprint?.competencies ?? []).map((k) => k.name);
+    const coverage = topics.slice(0, 6).map((t) => {
+      const key = t.toLowerCase().split(/\W+/).filter((w) => w.length > 5).slice(0, 3);
+      const hit = key.some((k) => asked.includes(k) || said.includes(k));
+      return { topic: t.length > 70 ? t.slice(0, 67) + "…" : t, status: (hit ? (said.length > 400 ? "covered" : "partial") : "not_yet") as "covered" | "partial" | "not_yet", note: hit ? "Discussed; ask for one concrete detail." : "Not asked yet." };
+    });
+    const open = topics.slice(0, 6).filter((_, i) => coverage[i].status === "not_yet");
+    return {
+      at: Date.now(),
+      by: "mock",
+      lines: lines.length,
+      coverage,
+      next: [
+        { q: open[0] ? open[0] : "What would you change if the input were ten times larger?", why: open[0] ? "Not covered yet" : "Tests real understanding" },
+        { q: c.coding ? "Which line in your solution were you least sure about, and why?" : "Can you give me one specific example from your own work?", why: "Ownership of their own work" },
+      ],
+      checks: c.coding && c.coding.runs === 0 && said.includes("test") ? [{ said: "Talks about testing as they went", earlier: "The coding task shows no test runs before submitting", ask: "How did you check your solution before you submitted it?" }] : [],
+      summary: lines.length ? `Simulated assistant (Recorem AI not connected). ${coverage.filter((x) => x.status === "covered").length} of ${coverage.length} planned areas covered so far.` : "No transcript yet. Turn on live captions on both sides.",
+    };
+  }
+  const tx = lines.slice(-120).map((l) => `${l.role === "agent" ? "INTERVIEWER" : "CANDIDATE"}: ${l.text}`).join("\n");
+  const res = await client().messages.parse({
+    model: MODEL,
+    max_tokens: 6000,
+    thinking: { type: "adaptive" },
+    output_config: { effort: "low", format: zodOutputFormat(CopilotSchema) },
+    system: COPILOT_SYSTEM,
+    messages: [{ role: "user", content: `Earlier evidence:\n${JSON.stringify(evidence(job, c))}\n\nPlanned questions:\n${plan.map((q, i) => `${i + 1}. ${q}`).join("\n") || "(none prepared; use the rubric)"}\n\nLive transcript so far:\n${tx || "(nothing yet)"}` }],
+  });
+  const g = res.parsed_output;
+  if (!g) throw new Error(`Recorem AI returned no structured output (stop_reason: ${res.stop_reason})`);
+  return { at: Date.now(), by: "claude", lines: lines.length, coverage: g.coverage.slice(0, 8), next: g.next.slice(0, 3), checks: g.checks.slice(0, 3), summary: g.summary };
+}
+
+/** Score Ava's video interview against the "explain your own work" questions (reuses the call scorer). */
+export async function scoreVideoInterview(job: Job, c: Candidate): Promise<CallScore> {
+  const qs = c.video?.followups ?? [];
+  const bp: Blueprint = {
+    persona: "Ava",
+    languages: ["en"],
+    minutes: 12,
+    competencies: qs.map((f, i) => ({ id: `v${i + 1}`, name: f.q.length > 60 ? f.q.slice(0, 57) + "…" : f.q, question: f.q, lookFor: f.why })),
+  };
+  return scoreCall({ ...job, blueprint: bp.competencies.length ? bp : job.blueprint }, c.video?.transcript ?? [], c.language);
+}
+
 export function evidence(job: Job, c: Candidate) {
   const qs = job.assessment?.questions ?? [];
   return {
@@ -228,6 +297,9 @@ export function evidence(job: Job, c: Candidate) {
           identityPhotos: c.video.selfie ? "taken with consent" : "not taken",
           interviewerIdentityCheck: c.video.identity ? `${c.video.identity.result} (by ${c.video.identity.by})` : "not done",
           followUpQuestionsPrepared: c.video.followups.map((f) => f.q),
+          conductedBy: c.video.mode === "ai" ? "Ava (AI interviewer)" : "human expert interviewer",
+          transcript: (c.video.transcript ?? []).slice(-80).map((l) => `${l.role === "agent" ? "INTERVIEWER" : "CANDIDATE"}: ${l.text}`),
+          aiScore: c.video.ai?.score ? { overall: c.video.ai.score.overall, summary: c.video.ai.score.summary } : undefined,
         }
       : undefined,
   };

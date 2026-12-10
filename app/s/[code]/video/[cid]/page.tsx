@@ -5,6 +5,10 @@ import type { Candidate, Job } from "@/lib/types";
 import { Loading, ModeBanner } from "@/components/ui";
 import { VideoRoom, snapshot } from "@/components/VideoRoom";
 import { IntegrityTimeline, PhaseCounts, VideoIntegrity } from "@/components/Integrity";
+import { AiInterviewer, CaptionBar, Copilot } from "@/components/AiInterview";
+import { Transcript } from "@/components/ui";
+
+const isAi = (c: Candidate) => c.video?.mode === "ai" || /AI video interview/i.test(c.booking?.centre ?? "");
 
 const INTERVIEWER = "Priya Nair (expert interviewer)";
 
@@ -26,6 +30,7 @@ type Common = { code: string; c: Candidate; job: Job; act: Act; modes: ReturnTyp
 
 function CandidateSide({ code, c, job, act, modes, error }: Common) {
   const ready = !!c.video?.consentAt;
+  const ai = isAi(c);
   return (
     <div style={{ background: "#E9EBF0", minHeight: "100dvh" }}>
       <div className="mob" style={{ maxWidth: 560 }}>
@@ -36,15 +41,23 @@ function CandidateSide({ code, c, job, act, modes, error }: Common) {
         <div className="mbody">
           <h1>Video interview</h1>
           <p>
-            {job.title} · {job.employer}. A senior interviewer will ask about your own earlier answers{c.coding ? " and code" : ""}. About 20 minutes.
+            {job.title} · {job.employer}. {ai ? "Ava, Recorem's AI interviewer," : "A senior interviewer"} will ask you to explain your own earlier answers{c.coding ? " and code" : ""}. About {ai ? 12 : 20} minutes.
           </p>
           {ready ? (
-            <>
-              <VideoRoom code={code} candidateId={c.id} role="candidate" otherLabel="The interviewer" onJoined={() => act({ type: "video.join", candidateId: c.id, role: "candidate" }).catch(() => {})} />
-              <VideoIntegrity c={c} act={act} />
-            </>
+            ai ? (
+              <>
+                <AiInterviewer code={code} c={c} act={act} />
+                <VideoIntegrity c={c} act={act} />
+              </>
+            ) : (
+              <>
+                <VideoRoom code={code} candidateId={c.id} role="candidate" otherLabel="The interviewer" onJoined={() => act({ type: "video.join", candidateId: c.id, role: "candidate" }).catch(() => {})} />
+                <CaptionBar c={c} act={act} role="user" />
+                <VideoIntegrity c={c} act={act} />
+              </>
+            )
           ) : (
-            <IdentityPhotos c={c} act={act} />
+            <IdentityPhotos c={c} act={act} ai={ai} />
           )}
         </div>
       </div>
@@ -52,7 +65,7 @@ function CandidateSide({ code, c, job, act, modes, error }: Common) {
   );
 }
 
-function IdentityPhotos({ c, act }: { c: Candidate; act: Act }) {
+function IdentityPhotos({ c, act, ai }: { c: Candidate; act: Act; ai: boolean }) {
   const [ok, setOk] = useState(false);
   const [front, setFront] = useState<string | null>(null);
   const [turn, setTurn] = useState<string | null>(null);
@@ -102,7 +115,11 @@ function IdentityPhotos({ c, act }: { c: Candidate; act: Act }) {
       <p className="note" style={{ margin: "0 0 8px" }}>Demo: in the real product an ID document and liveness check by a specialist provider does this.</p>
       <label className="consent" style={{ marginTop: 0 }}>
         <input type="checkbox" checked={ok} onChange={(e) => setOk(e.target.checked)} />
-        <span>I agree to these two photos and to a live video interview with a person. I can ask for an in-person alternative instead.</span>
+        <span>
+          {ai
+            ? "I agree to these two photos and to a video interview with Ava, an AI interviewer. The conversation is recorded and transcribed, and a person reviews every decision. I can ask for a person instead."
+            : "I agree to these two photos and to a live video interview with a person. The conversation is transcribed live so the interviewer's Recorem AI assistant can suggest questions. I can ask for an in-person alternative instead."}
+        </span>
       </label>
       {ok && (
         <>
@@ -191,7 +208,30 @@ function InterviewerSide({ code, c, job, act, modes, error }: Common) {
       <ModeBanner modes={modes} error={error} />
       <div className="vgrid">
         <div>
-          <VideoRoom code={code} candidateId={c.id} role="interviewer" otherLabel="The candidate" onJoined={() => act({ type: "video.join", candidateId: c.id, role: "interviewer" }).catch(() => {})} />
+          {isAi(c) ? (
+            <div className="card pad">
+              <b><i className="ti ti-robot" /> Ava is running this interview</b>
+              <div className="note">
+                {v?.ai?.status === "live" ? "Live now. You're watching the transcript." : v?.ai?.status === "done" ? `Finished ${ago(v.ai.endedAt)}.` : "Not started yet."} You can review it and decide; Ava never decides.
+              </div>
+              {v?.ai?.score ? (
+                <div style={{ margin: "8px 0" }}>
+                  <span className="chip ok">Recorem AI score {v.ai.score.overall}/100</span>
+                  <p style={{ fontSize: 13 }}>{v.ai.score.summary}</p>
+                </div>
+              ) : v?.ai?.scoreStatus === "running" ? (
+                <p className="note"><i className="ti ti-loader-2 spin" /> Recorem AI is scoring the interview…</p>
+              ) : null}
+              <div style={{ height: 360, display: "flex", flexDirection: "column" }}>
+                <Transcript lines={v?.transcript ?? []} live={v?.ai?.status === "live"} />
+              </div>
+            </div>
+          ) : (
+            <>
+              <VideoRoom code={code} candidateId={c.id} role="interviewer" otherLabel="The candidate" onJoined={() => act({ type: "video.join", candidateId: c.id, role: "interviewer" }).catch(() => {})} />
+              <CaptionBar c={c} act={act} role="agent" />
+            </>
+          )}
           <div className="card pad" style={{ marginTop: 12 }}>
             <b>Scorecard · {job.assessment?.practical.title}</b>
             <div className="note">Tick only what you heard or saw in this interview.</div>
@@ -225,6 +265,7 @@ function InterviewerSide({ code, c, job, act, modes, error }: Common) {
           </div>
         </div>
         <aside>
+          {!isAi(c) && <Copilot code={code} c={c} />}
           <div className="card pad" style={{ marginBottom: 12 }}>
             <b><i className="ti ti-user-scan" /> Same-person check</b>
             <div className="note">Compare the candidate's identity photos with the live video. This is a signal for the reviewer, never a decision.</div>

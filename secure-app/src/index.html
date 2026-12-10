@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Recorem Secure</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header id="bar">
+      <img src="logo-white.svg" alt="Recorem" />
+      <span class="prod">Secure</span>
+      <span id="status" class="pill">Not locked</span>
+      <span class="grow"></span>
+      <span id="who"></span>
+      <button id="exitBtn" class="ghost" hidden>Leave secure mode</button>
+    </header>
+
+    <!-- 1. pair -->
+    <main id="pair" class="screen">
+      <div class="card">
+        <h1>Recorem Secure</h1>
+        <p>This app locks your PC while you take your Recorem test, so everyone is assessed fairly.</p>
+        <label for="code">Type the code shown on your phone or browser</label>
+        <input id="code" placeholder="ABCD-K7Q2XB" maxlength="11" autocomplete="off" spellcheck="false" />
+        <div id="pairErr" class="err"></div>
+        <button id="pairBtn" class="pri">Continue</button>
+        <details class="adv">
+          <summary>Server</summary>
+          <input id="server" spellcheck="false" />
+        </details>
+        <p class="note">Demo app. It checks running programs and window settings only during the test. It never records your screen, keystrokes or files.</p>
+      </div>
+    </main>
+
+    <!-- 2. PC check -->
+    <main id="check" class="screen" hidden>
+      <div class="card wide">
+        <h1>Checking your PC</h1>
+        <p id="hello"></p>
+        <div id="checks"></div>
+        <div id="closeBox" class="warnbox" hidden>
+          <b>Close these before you start</b>
+          <ul id="closeList"></ul>
+          <p class="note">Save anything open in them first. Closing them is noted for the reviewer as a good step, not a concern.</p>
+          <button id="closeBtn" class="pri">Close them for me</button>
+        </div>
+        <div class="row">
+          <button id="rescan" class="ghost">Check again</button>
+          <span class="grow"></span>
+          <button id="startBtn" class="pri" disabled>Lock this PC and start</button>
+        </div>
+        <p class="note">When locked: full screen, app switching and screenshots are blocked, and this window is hidden from screen capture. Ctrl+Alt+Del still works; using it is noted. You can leave secure mode at any time from the top bar.</p>
+      </div>
+    </main>
+
+    <!-- 3. the test -->
+    <main id="test" class="screen" hidden>
+      <iframe id="frame" title="Recorem test" allow="camera; microphone; fullscreen; clipboard-write; autoplay"></iframe>
+    </main>
+
+    <!-- paused: a flagged app appeared -->
+    <div id="pause" class="overlay" hidden>
+      <div class="card">
+        <h2>Test paused</h2>
+        <p>These started while you were in the test. Close them to carry on:</p>
+        <ul id="pauseList"></ul>
+        <button id="pauseClose" class="pri">Close them and continue</button>
+        <p class="note">This is noted for the reviewer as a signal, not a penalty.</p>
+      </div>
+    </div>
+
+    <!-- leave dialog -->
+    <div id="leave" class="overlay" hidden>
+      <div class="card">
+        <h2>Leave secure mode?</h2>
+        <p>Your PC unlocks and the reviewer sees that you left. If you haven't finished, you can't continue the test in this app.</p>
+        <div class="row">
+          <button id="stay" class="pri">Stay in the test</button>
+          <span class="grow"></span>
+          <button id="goLeave" class="ghost">Leave</button>
+        </div>
+      </div>
+    </div>
+
+    <script src="app.js"></script>
+  </body>
+</html>

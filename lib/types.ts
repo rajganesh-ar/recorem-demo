@@ -194,7 +194,7 @@ export interface Decision {
   at: number;
 }
 
-export type ProctorKind = "no_face" | "multi_face" | "look_away" | "camera_off" | "speech" | "tab" | "blur" | "fullscreen_exit" | "copy" | "paste" | "drop" | "large_insert" | "right_click" | "screenshot" | "multi_screen" | "virtual_camera";
+export type ProctorKind = "no_face" | "multi_face" | "look_away" | "camera_off" | "speech" | "tab" | "blur" | "fullscreen_exit" | "copy" | "paste" | "drop" | "large_insert" | "right_click" | "screenshot" | "multi_screen" | "virtual_camera" | "cheat_app" | "hidden_window" | "remote_session" | "virtual_machine" | "virtual_audio" | "blocked_key" | "secure_exit" | "app_closed";
 export type ProctorPhase = "skills" | "coding" | "video";
 export interface ProctorEnv {
   camera: string; // device label, e.g. "Integrated Webcam"
@@ -216,6 +216,19 @@ export interface ProctorRun {
   snaps: { at: number; phase: ProctorPhase; img: string }[]; // periodic small photos
 }
 
+/** Recorem Secure: the Windows desktop app that locks the PC during the tests. */
+export interface SecureRun {
+  pairCode: string; // e.g. MMR5-K7Q2XB, typed into the desktop app
+  token: string; // secret the desktop app uses after pairing
+  createdAt: number;
+  pairedAt: number | null;
+  lastSeenAt: number | null;
+  exitedAt: number | null;
+  device: { os: string; host: string; monitors: number; vm: string | null; remote: boolean; appVersion: string } | null;
+  open: { name: string; why: string }[]; // flagged apps still running at the last check
+  closed: string[]; // apps the candidate closed before starting
+}
+
 /** Video interview step (expert / team interview) with the same-person check. */
 export interface VideoRun {
   room: string;
@@ -228,6 +241,25 @@ export interface VideoRun {
   followups: { q: string; why: string }[];
   followupsBy: "claude" | "mock" | null;
   followupsStatus: "none" | "running" | "done" | "failed";
+  /** "ai": Ava runs the interview. "human": an expert interviewer, with the Recorem AI assistant. */
+  mode?: "human" | "ai";
+  startedAt?: number | null;
+  /** Live transcript. role "agent" = Ava or the human interviewer, "user" = the candidate. */
+  transcript?: Line[];
+  ai?: { conversationId: string | null; mode: "real" | "mock"; status: "live" | "done" | "failed"; endedAt: number | null; score: CallScore | null; scoreStatus: "none" | "running" | "done" | "failed" } | null;
+  copilot?: CopilotNote | null;
+  copilotStatus?: "none" | "running" | "done" | "failed";
+}
+
+/** What the Recorem AI assistant shows a human interviewer during the video interview. */
+export interface CopilotNote {
+  at: number;
+  by: "claude" | "mock";
+  lines: number; // transcript lines it had read
+  coverage: { topic: string; status: "not_yet" | "partial" | "covered"; note: string }[];
+  next: { q: string; why: string }[];
+  checks: { said: string; earlier: string; ask: string }[];
+  summary: string;
 }
 
 export type Stage =
@@ -267,6 +299,7 @@ export interface Candidate {
   asks: QA[];
   video?: VideoRun | null; // optional: sessions saved before v3.2 don't have it
   proctor?: ProctorRun | null;
+  secure?: SecureRun | null;
 }
 
 export interface AuditEvent {

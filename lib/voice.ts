@@ -112,3 +112,37 @@ export function verifyWebhook(raw: string, header: string | null): boolean {
   const got = parts.v0 ?? "";
   return got.length === mac.length && crypto.timingSafeEqual(Buffer.from(mac), Buffer.from(got));
 }
+
+/* ------------------------------------------------- Ava as the video interviewer */
+
+export function videoAgentPrompt(job: Job, c: Candidate, questions: { q: string; why: string }[]) {
+  const qs = questions.map((x, i) => `${i + 1}. "${x.q}" (a genuine answer: ${x.why})`).join("\n");
+  return `You are Ava, a friendly, professional AI interviewer for Recorem, running a live video interview with ${c.name} for ${job.title} at ${job.employer}.
+This is the "explain your own work" interview: the candidate already did a phone interview, a skills check${c.coding ? " and a coding task" : ""}. Your job is to hear them explain their own work in their own words.
+
+Ask these questions in order, one at a time:
+${qs}
+
+How to interview:
+- Keep each of your turns short (1–2 sentences). Let the candidate think and talk; silence is fine.
+- After each answer, ask at most two short follow-ups that go deeper into THEIR specific answer ("Why that approach?", "What would break if…?", "Walk me through that step"). Then move on.
+- Never give the answer, never hint, never say whether an answer is right. Never promise a job.
+- If the candidate seems to be reading or repeating generic text, ask a concrete follow-up about their own choices. Never accuse anyone of cheating.
+- Never ask about age, health, disability, pregnancy, family, religion, national origin, citizenship, criminal history or salary history. Don't comment on appearance, accent or emotions.
+- If the candidate asks for a human, says they do not consent, or wants to stop: thank them, say a Recorem team member will follow up, and end the conversation.
+- Aim for about 12 minutes. At the end, say a person reviews every decision and they will see feedback in the app. Thank them and end the conversation.`;
+}
+
+export function videoFirstMessage(job: Job, c: Candidate) {
+  return `Hi ${c.name.split(" ")[0]}, I'm Ava, an AI interviewer from Recorem. This is your video interview for ${job.title} at ${job.employer}. Our conversation is recorded and transcribed, your camera checks stay on, and a person reviews every decision. I'll ask you to walk me through your own work. Ready to start?`;
+}
+
+/** One-time link that lets the candidate's browser talk to Ava without exposing the API key. */
+export async function signedUrl(): Promise<string> {
+  const r = await fetch(`${BASE}/v1/convai/conversation/get-signed-url?agent_id=${encodeURIComponent(AGENT!)}`, { headers: { "xi-api-key": XI! }, cache: "no-store" });
+  const j = (await r.json().catch(() => ({}))) as { signed_url?: string; detail?: unknown };
+  if (!r.ok || !j.signed_url) throw new Error(`Could not start the AI interview (${r.status}): ${JSON.stringify(j.detail ?? j).slice(0, 200)}`);
+  return j.signed_url;
+}
+
+export const browserAgentReady = !!(XI && AGENT);

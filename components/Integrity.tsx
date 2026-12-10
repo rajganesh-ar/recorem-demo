@@ -398,7 +398,9 @@ export function Proctored({ c, phase, act, children }: { c: Candidate; phase: Pr
   const armed = camOn && !p?.declined;
   const face = useFaceWatch({ on: !!stream, armed, getVideo, report, onSnap: (img) => act({ type: "proctor.snap", candidateId: c.id, phase, img }).catch(() => {}), snapEvery: 60_000 });
   const level = useMicWatch(stream, armed, report);
-  const lock = useLockdown(started, report, { fullscreen: true, block: true });
+  // Inside the Recorem Secure desktop app the PC is already locked: no browser full screen needed.
+  const inApp = typeof window !== "undefined" && sessionStorage.getItem("recorem-secure") === "1";
+  const lock = useLockdown(started, report, { fullscreen: !inApp, block: true });
 
   const camLabel = stream?.getVideoTracks()[0]?.label ?? "";
   const env: ProctorEnv = {
@@ -510,6 +512,12 @@ export function Proctored({ c, phase, act, children }: { c: Candidate; phase: Pr
           I can't use a camera, or I need an adjustment
         </button>
       )}
+      {!started && !inApp && <SecureOffer c={c} act={act} />}
+      {inApp && (
+        <div className="chip ok" style={{ marginTop: 10 }}>
+          <i className="ti ti-lock" /> Recorem Secure: this PC is locked for the test
+        </div>
+      )}
       {started && (
         <div className="ptest" style={{ position: "relative" }}>
           <div className="wmark" aria-hidden>
@@ -540,6 +548,41 @@ export function Proctored({ c, phase, act, children }: { c: Candidate; phase: Pr
             )}
           </div>
         </div>
+      )}
+    </div>
+  );
+}
+
+/* --------------------------------------------- Recorem Secure (desktop app) */
+
+/** Offer to take the tests in the Windows lockdown app, with the pairing code to type into it. */
+function SecureOffer({ c, act }: { c: Candidate; act: Act }) {
+  const [busy, setBusy] = useState(false);
+  const sec = c.secure;
+  return (
+    <div className="card pad secure-offer">
+      <b><i className="ti ti-device-desktop-check" /> Strictest mode: Recorem Secure for Windows</b>
+      <p style={{ fontSize: 13.5, margin: "4px 0 8px" }}>A small desktop app locks the PC for the test: full screen, no app switching, and interview-help or remote tools closed first. You see everything it checks, and you can leave at any time.</p>
+      {!sec ? (
+        <button
+          className="btn"
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true);
+            await act({ type: "secure.code", candidateId: c.id }).catch(() => {});
+            setBusy(false);
+          }}
+        >
+          <i className="ti ti-key" /> Get a code for the desktop app
+        </button>
+      ) : sec.pairedAt && !sec.exitedAt ? (
+        <div className="chip ok"><i className="ti ti-circle-check" /> Paired with {sec.device?.host ?? "your PC"}. Carry on in the app.</div>
+      ) : (
+        <>
+          <div className="note">Open Recorem Secure on your PC and type:</div>
+          <div className="mono paircode">{sec.pairCode}</div>
+          <div className="note">Waiting for the app…</div>
+        </>
       )}
     </div>
   );
@@ -606,6 +649,13 @@ export function PhaseCounts({ c }: { c: Candidate }) {
   return (
     <div style={{ margin: "8px 0" }}>
       {p.declined && <div className="note">Chose the no-camera route for the tests.</div>}
+      {c.secure?.pairedAt && (
+        <div className="note">
+          <i className="ti ti-device-desktop-check" /> Recorem Secure on {c.secure.device?.os ?? "Windows"} ({c.secure.device?.host}) · {c.secure.exitedAt ? "closed by the candidate" : c.secure.lastSeenAt && Date.now() - c.secure.lastSeenAt < 20_000 ? "locked now" : "last check " + new Date(c.secure.lastSeenAt ?? 0).toLocaleTimeString()}
+          {c.secure.closed.length > 0 && <> · closed first: {c.secure.closed.join(", ")}</>}
+          {c.secure.open.length > 0 && <> · <b>still running: {c.secure.open.map((x) => x.name).join(", ")}</b></>}
+        </div>
+      )}
       {p.env && (
         <div className="note">
           Camera: {p.env.camera}

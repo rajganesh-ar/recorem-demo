@@ -120,8 +120,8 @@ function Detail({ s, c, act }: { s: DemoState; c: Candidate; act: ReturnType<typ
                   <span>Skills check</span>
                 </div>
                 <div className="stat">
-                  <b>{c.practical?.submittedAt ? `${c.practical.items.filter((i) => i.ok).length}/${c.practical.items.length}` : c.booking ? "Booked" : "—"}</b>
-                  <span>Practical observed</span>
+                  <b>{c.video?.ai?.score ? `${c.video.ai.score.overall}` : c.practical?.submittedAt ? `${c.practical.items.filter((i) => i.ok).length}/${c.practical.items.length}` : c.booking ? "Booked" : "—"}</b>
+                  <span>{c.video?.ai?.score ? "AI video interview" : "Practical observed"}</span>
                 </div>
                 <div className="stat">
                   <b style={{ color: signals ? "var(--warn)" : undefined }}>{signals}</b>
@@ -212,7 +212,7 @@ function Detail({ s, c, act }: { s: DemoState; c: Candidate; act: ReturnType<typ
                       <p className="note">Signals are things to ask the candidate about, never proof of cheating and never an automatic penalty.</p>
                     </div>
                   )}
-                  {(c.video || /video call/i.test(c.booking?.centre ?? "")) && (
+                  {(c.video || /video/i.test(c.booking?.centre ?? "")) && (
                     <div className="card pad" style={{ marginBottom: 12 }}>
                       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                         <b>Video interview</b>
@@ -229,7 +229,29 @@ function Detail({ s, c, act }: { s: DemoState; c: Candidate; act: ReturnType<typ
                         </dd>
                         <dt>Follow-up questions</dt>
                         <dd>{c.video?.followups.length ? `${c.video.followups.length} prepared` : "None yet"}</dd>
+                        <dt>Interviewer</dt>
+                        <dd>{c.video?.mode === "ai" ? "Ava (AI)" : /AI video/i.test(c.booking?.centre ?? "") ? "Ava (AI), not started" : "Human expert + Recorem AI assistant"}</dd>
+                        {c.video?.ai && (
+                          <>
+                            <dt>AI interview score</dt>
+                            <dd>{c.video.ai.score ? `${c.video.ai.score.overall}/100 · ${c.video.ai.score.by === "claude" ? "Recorem AI" : "simulated"}` : c.video.ai.scoreStatus === "running" ? "Scoring…" : c.video.ai.status === "live" ? "In progress" : "—"}</dd>
+                          </>
+                        )}
                       </div>
+                      {c.video?.ai?.score && (
+                        <>
+                          <p style={{ fontSize: 12.5, margin: "6px 0" }}>{c.video.ai.score.summary}</p>
+                          <ScoreList s={c.video.ai.score} />
+                        </>
+                      )}
+                      {(c.video?.transcript?.length ?? 0) > 0 && (
+                        <details style={{ marginTop: 6 }}>
+                          <summary className="note" style={{ cursor: "pointer" }}>Interview transcript ({c.video!.transcript!.length} lines)</summary>
+                          <div style={{ maxHeight: 260, display: "flex", flexDirection: "column" }}>
+                            <Transcript lines={c.video!.transcript!} />
+                          </div>
+                        </details>
+                      )}
                       {c.video?.selfie && (
                         <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
                           <img src={c.video.selfie} alt="Identity photo" style={{ height: 60, borderRadius: 4 }} />

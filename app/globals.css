@@ -364,3 +364,28 @@ body{background:
 .ptl-row { display: flex; gap: 8px; align-items: flex-start; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 12.5px; }
 .ptl-row > i { font-size: 16px; color: var(--warn); margin-top: 1px; }
 .ptl-snap { width: 54px; height: 40px; object-fit: cover; border-radius: 4px; }
+
+/* AI interviewer + assistant */
+.ava-stage { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: #fff; }
+.ava-orb { width: 120px; height: 120px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #9fb4ff, #5b5bf0 55%, #2a2580); display: flex; align-items: center; justify-content: center; font-size: 44px; font-weight: 700; box-shadow: 0 0 0 0 #7c7cff66; transition: transform .3s; }
+.ava-stage.speaking .ava-orb { animation: avaPulse 1.1s ease-in-out infinite; }
+.ava-stage.listening .ava-orb { transform: scale(.94); box-shadow: 0 0 0 6px #ffffff14; }
+@keyframes avaPulse { 0% { box-shadow: 0 0 0 0 #7c7cff88; transform: scale(1); } 50% { box-shadow: 0 0 0 22px #7c7cff00; transform: scale(1.05); } 100% { box-shadow: 0 0 0 0 #7c7cff00; transform: scale(1); } }
+.ava-name { font-weight: 600; }
+.ava-state { font-size: 13px; color: #B7BECC; }
+.caps { max-height: 150px; overflow: auto; margin-top: 8px; font-size: 13.5px; display: flex; flex-direction: column; gap: 4px; }
+.caps .ca, .minitx .ca { color: #c9d2ff; }
+.caps .cu { color: #fff; }
+.caps .partial { opacity: .6; font-style: italic; }
+.capbar { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+.capbar .note { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.minitx { max-height: 170px; overflow: auto; background: var(--soft); border-radius: 6px; padding: 6px 8px; font-size: 12.5px; display: flex; flex-direction: column; gap: 3px; }
+.minitx .ca { color: var(--acc-t, #3730a3); }
+.cpcheck { border-left: 3px solid var(--warn); padding: 4px 8px; margin: 6px 0; font-size: 12.5px; background: #fff8eb; border-radius: 4px; }
+.cpcheck .ask { margin-top: 3px; font-weight: 600; }
+.cov { display: flex; gap: 8px; align-items: flex-start; padding: 4px 0; }
+.cov .chip { flex: none; }
+
+/* Recorem Secure offer */
+.secure-offer { margin-top: 12px; background: #f6f7ff; }
+.paircode { font-size: 24px; letter-spacing: .12em; font-weight: 700; margin: 4px 0; user-select: all; }
