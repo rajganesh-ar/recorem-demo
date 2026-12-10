@@ -4,6 +4,7 @@ import { useDemo } from "@/lib/client";
 import type { Candidate, DemoState, Job } from "@/lib/types";
 import { CallTimer, Loading, ModeBanner, QR, Toasts, Transcript } from "@/components/ui";
 import { runTests } from "@/lib/runTests";
+import { Proctored } from "@/components/Integrity";
 
 const T = {
   en: { jobs: "Open jobs", apply: "Apply", name: "Full name", phone: "Mobile number", consent: "I agree that Recorem's AI interviewer, Ava, may call me now for a 7-minute interview. The call is recorded and transcribed. A person reviews every decision, and I can ask for a human at any time.", calling: "Ava from Recorem is calling you now", answer: "Answer your phone. Ava will introduce herself as an AI and ask if it's a good time." },
@@ -89,6 +90,9 @@ function JobList({ s, pick }: { s: DemoState; pick: (id: string) => void }) {
     </>
   );
 }
+
+/** Expert interviews for software roles are booked as a video call rather than a centre visit. */
+const isVideo = (centre: string) => /video call/i.test(centre);
 
 const INDIA = /india|chennai|bengaluru|bangalore|mumbai|delhi|hyderabad|pune|kolkata|kochi|coimbatore|noida|gurgaon|gurugram/i;
 
@@ -233,13 +237,28 @@ function Journey({ s, c, act, code }: { s: DemoState; c: Candidate; act: ReturnT
         <p>Your interview is saved. Your skills check link is on its way.</p>
       </div>
     );
-  if (!c.assessment.submittedAt) return <Assess c={c} job={job} act={act} />;
-  if (job.assessment?.coding && !c.coding?.submittedAt) return <Coding c={c} job={job} act={act} />;
+  if (!c.assessment.submittedAt || (job.assessment?.coding && !c.coding?.submittedAt)) {
+    const phase = !c.assessment.submittedAt ? "skills" : "coding";
+    return (
+      <Proctored c={c} phase={phase} act={act}>
+        {phase === "skills" ? <Assess c={c} job={job} act={act} /> : <Coding c={c} job={job} act={act} />}
+      </Proctored>
+    );
+  }
   if (!c.booking && job.assessment?.practical && job.steps.some((x) => x.type === "practical_centre" || x.type === "expert_interview")) return <Book c={c} job={job} act={act} />;
   return (
     <>
       <h1>You're all set</h1>
-      {c.booking && (
+      {c.booking && isVideo(c.booking.centre) && !c.practical?.submittedAt && (
+        <div className="card pad" style={{ marginBottom: 12 }}>
+          <b><i className="ti ti-video" /> Video interview · {c.booking.slot}</b>
+          <p style={{ fontSize: 14, margin: "6px 0 10px" }}>A senior interviewer talks with you about your own answers{c.coding ? " and code" : ""}. You'll take two quick identity photos first, with your consent.</p>
+          <a className="btn pri big" href={`/s/${code}/video/${c.id}`} style={{ textDecoration: "none", display: "flex", justifyContent: "center" }}>
+            {c.video?.candidateJoinedAt ? "Rejoin video interview" : "Join video interview"}
+          </a>
+        </div>
+      )}
+      {c.booking && !isVideo(c.booking.centre) && (
         <div className="card pad" style={{ textAlign: "center" }}>
           <div className="lbl">Show this at check-in</div>
           <QR text={c.booking.code} size={170} />
@@ -271,17 +290,7 @@ function Assess({ c, job, act }: { c: Candidate; job: Job; act: ReturnType<typeo
   const [pick, setPick] = useState<number | null>(null);
   const t0 = useRef(Date.now());
   const started = !!c.assessment.startedAt;
-  useEffect(() => {
-    if (!started) return;
-    const vis = () => document.visibilityState === "hidden" && act({ type: "assess.signal", candidateId: c.id, signal: "tab" });
-    const paste = () => act({ type: "assess.signal", candidateId: c.id, signal: "paste" });
-    document.addEventListener("visibilitychange", vis);
-    document.addEventListener("paste", paste);
-    return () => {
-      document.removeEventListener("visibilitychange", vis);
-      document.removeEventListener("paste", paste);
-    };
-  }, [started, act, c.id]);
+  // Leaving the screen, copy and paste are handled by the surrounding <Proctored> lockdown.
   if (!started)
     return (
       <>
@@ -298,7 +307,7 @@ function Assess({ c, job, act }: { c: Candidate; job: Job; act: ReturnType<typeo
             <dd>About {a.minutes} min, no timer</dd>
           </div>
         </div>
-        <p className="note">{a.accommodationNote} We note if you leave this screen or paste text. These are signals for the reviewer, not penalties.</p>
+        <p className="note">{a.accommodationNote} Copy and paste are off during the test, and leaving the screen pauses it. These are signals for the reviewer, not penalties.</p>
         <button className="btn pri big" onClick={() => act({ type: "assess.start", candidateId: c.id })}>
           Start
         </button>
@@ -358,9 +367,16 @@ function Coding({ c, job, act }: { c: Candidate; job: Job; act: ReturnType<typeo
       <textarea
         className="code"
         spellCheck={false}
-        onPaste={() => act({ type: "assess.signal", candidateId: c.id, signal: "paste" })}
+        autoComplete="off"
+        autoCorrect="off"
+        data-own-text
         value={code}
-        onChange={(e) => setCode(e.target.value)}
+        onChange={(e) => {
+          const grew = e.target.value.length - code.length;
+          // big chunk appearing at once without a paste (autotyper, drag, extension)
+          if (grew > 80) act({ type: "proctor.event", candidateId: c.id, phase: "coding", kind: "large_insert", detail: `${grew} characters at once` }).catch(() => {});
+          setCode(e.target.value);
+        }}
         onKeyDown={(e) => {
           if (e.key === "Tab") {
             e.preventDefault();
@@ -394,7 +410,7 @@ function Coding({ c, job, act }: { c: Candidate; job: Job; act: ReturnType<typeo
           ))}
         </div>
       )}
-      <p className="note" style={{ marginTop: 10 }}>Tests run on your device. We record paste events and test runs as context for the reviewer.</p>
+      <p className="note" style={{ marginTop: 10 }}>Tests run on your device. Pasting from outside the editor is off; copying and pasting within your own code works. In the video interview you'll be asked to explain this code.</p>
     </>
   );
 }

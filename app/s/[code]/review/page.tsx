@@ -2,6 +2,8 @@
 import { use, useState } from "react";
 import { useDemo, ago, mmss } from "@/lib/client";
 import type { Candidate, DemoState } from "@/lib/types";
+import { IntegrityTimeline, PhaseCounts } from "@/components/Integrity";
+import { integrityTotal } from "@/lib/integrity";
 import { Feed, Header, Loading, ModeBanner, REC, ScoreList, StageChip, Toasts, ScriptDrawer, Transcript } from "@/components/ui";
 
 const REVIEWER = "Jordan Lee (Recorem reviewer)";
@@ -63,7 +65,8 @@ function Detail({ s, c, act }: { s: DemoState; c: Candidate; act: ReturnType<typ
   const [reason, setReason] = useState("");
   const [err, setErr] = useState("");
   const qs = j.assessment?.questions ?? [];
-  const decide = async (outcome: "advance" | "human_interview" | "not_now") => {
+  const signals = c.proctor ? integrityTotal(c.proctor.counts) : c.assessment.tabSwitches + c.assessment.pastes;
+  const decide =async (outcome: "advance" | "human_interview" | "not_now") => {
     setErr("");
     try {
       await act({ type: "decide", candidateId: c.id, outcome, reason, by: REVIEWER });
@@ -121,7 +124,7 @@ function Detail({ s, c, act }: { s: DemoState; c: Candidate; act: ReturnType<typ
                   <span>Practical observed</span>
                 </div>
                 <div className="stat">
-                  <b style={{ color: c.assessment.tabSwitches + c.assessment.pastes ? "var(--warn)" : undefined }}>{c.assessment.tabSwitches + c.assessment.pastes}</b>
+                  <b style={{ color: signals ? "var(--warn)" : undefined }}>{signals}</b>
                   <span>Integrity signals</span>
                 </div>
               </div>
@@ -183,6 +186,58 @@ function Detail({ s, c, act }: { s: DemoState; c: Candidate; act: ReturnType<typ
                       </div>
                       <div className="note">{c.coding.runs} test runs before submitting · {c.assessment.pastes} paste events</div>
                       <pre className="code" style={{ minHeight: 0, maxHeight: 180, overflow: "auto", margin: "8px 0 0", fontSize: 11.5 }}>{c.coding.code}</pre>
+                    </div>
+                  )}
+                  {c.proctor && (
+                    <div className="card pad" style={{ marginBottom: 12 }}>
+                      <div style={{ display: "flex", justifyContent: "space-between" }}>
+                        <b>Integrity signals</b>
+                        <span className={`chip ${signals ? "warn" : "ok"}`}>{signals} signals</span>
+                      </div>
+                      <PhaseCounts c={c} />
+                      {c.proctor.snaps.length > 0 && (
+                        <>
+                          <div className="lbl" style={{ marginTop: 6 }}>Photos during the tests</div>
+                          <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
+                            {c.proctor.snaps.map((s) => (
+                              <img key={s.at} src={s.img} alt={`Photo during the ${s.phase} step`} title={new Date(s.at).toLocaleTimeString()} style={{ height: 48, borderRadius: 4 }} />
+                            ))}
+                          </div>
+                        </>
+                      )}
+                      <details style={{ marginTop: 6 }}>
+                        <summary className="note" style={{ cursor: "pointer" }}>Timeline</summary>
+                        <IntegrityTimeline c={c} max={30} />
+                      </details>
+                      <p className="note">Signals are things to ask the candidate about, never proof of cheating and never an automatic penalty.</p>
+                    </div>
+                  )}
+                  {(c.video || /video call/i.test(c.booking?.centre ?? "")) && (
+                    <div className="card pad" style={{ marginBottom: 12 }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                        <b>Video interview</b>
+                        <a className="btn sm" href={`/s/${s.code}/video/${c.id}?as=interviewer`} target="_blank" rel="noreferrer">
+                          <i className="ti ti-video" /> Open as interviewer
+                        </a>
+                      </div>
+                      <div className="kv" style={{ marginTop: 8 }}>
+                        <dt>Identity photos</dt>
+                        <dd>{c.video?.selfie ? "Taken with consent" : "Not yet"}</dd>
+                        <dt>Same-person check</dt>
+                        <dd style={{ color: c.video?.identity?.result === "different" ? "var(--bad)" : c.video?.identity?.result === "unsure" ? "var(--warn)" : undefined }}>
+                          {c.video?.identity ? `${c.video.identity.result === "same" ? "Same person" : c.video.identity.result === "unsure" ? "Not sure" : "Different person"} (${c.video.identity.by.split(" (")[0]})` : "Not done"}
+                        </dd>
+                        <dt>Follow-up questions</dt>
+                        <dd>{c.video?.followups.length ? `${c.video.followups.length} prepared` : "None yet"}</dd>
+                      </div>
+                      {c.video?.selfie && (
+                        <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
+                          <img src={c.video.selfie} alt="Identity photo" style={{ height: 60, borderRadius: 4 }} />
+                          {c.video.selfieTurn && <img src={c.video.selfieTurn} alt="Identity photo, head turned" style={{ height: 60, borderRadius: 4 }} />}
+                          {c.video.identity?.snapshot && <img src={c.video.identity.snapshot} alt="Live snapshot" style={{ height: 60, borderRadius: 4 }} />}
+                        </div>
+                      )}
+                      <p className="note">Identity is a signal for you, never an automatic decision.</p>
                     </div>
                   )}
                   <div className="card pad">

@@ -169,6 +169,48 @@ const ASK_SYSTEM = `You help a Recorem reviewer understand the evidence about on
 - You never decide and never recommend rejection; the reviewer decides.
 - Refuse, politely, to speculate about protected characteristics (age, health, disability, ethnicity, religion, family, accent as a proxy for origin) or anything outside the evidence.`;
 
+/* ------------------------------------------- "explain your own work" follow-ups */
+
+const FollowSchema = z.object({
+  questions: z.array(z.object({ q: z.string().describe("What the interviewer asks, spoken, one or two sentences"), why: z.string().describe("What a genuine answer shows, one short sentence, for the interviewer only") })).describe("Exactly 5"),
+});
+
+const FOLLOW_SYSTEM = `You prepare follow-up questions for a live video interview at Recorem. The goal is to check that the candidate genuinely did their own earlier work and understands it, in a fair way.
+- Build every question on the candidate's OWN earlier evidence: their code (if any), their phone-interview answers, and the skills-check areas they got right or wrong.
+- Include: at least one "walk me through" question about a specific part of their own code or answer; one "change one requirement and tell me how you'd adapt it" question; one question about an edge case or a trade-off they made.
+- Questions must be answerable in 2-3 minutes each, spoken, without a computer if needed.
+- Never ask about protected characteristics, health, family, age, nationality or immigration status. Never accuse or imply cheating.
+- "why" is a short note for the interviewer: what a genuine answer would show.`;
+
+export async function followUps(job: Job, c: Candidate): Promise<{ questions: { q: string; why: string }[]; by: "claude" | "mock" }> {
+  if (aiMode === "mock") {
+    await new Promise((r) => setTimeout(r, 1200));
+    const fn = job.assessment?.coding?.fnName;
+    const first = c.call.transcript.find((l) => l.role === "user" && l.text.length > 30)?.text;
+    return {
+      by: "mock",
+      questions: [
+        fn && c.coding ? { q: `Walk me through your ${fn} function, line by line. Why did you structure it that way?`, why: "Someone who wrote it explains choices fluently." } : { q: "Walk me through how you approached the hardest question in your skills check.", why: "Genuine reasoning, not a recalled answer." },
+        { q: "If the requirements changed so the input could be ten times larger, what would you change first?", why: "Shows they understand the work well enough to adapt it." },
+        { q: "What edge case worried you most, and how did you handle it?", why: "Specific edge cases come from doing the work." },
+        first ? { q: `On the phone you said: “${first.slice(0, 90)}…”. Can you give a concrete example of that?`, why: "Consistency with the earlier interview." } : { q: "Tell me about a recent piece of work you are proud of, and your own part in it.", why: "Concrete personal detail." },
+        { q: "If you had another hour on the task, what would you improve and why?", why: "Ownership and judgement." },
+      ],
+    };
+  }
+  const res = await client().messages.parse({
+    model: MODEL,
+    max_tokens: 8000,
+    thinking: { type: "adaptive" },
+    output_config: { effort: "low", format: zodOutputFormat(FollowSchema) },
+    system: FOLLOW_SYSTEM,
+    messages: [{ role: "user", content: `Evidence for one candidate:\n${JSON.stringify(evidence(job, c))}\n\nWrite exactly 5 follow-up questions in English.` }],
+  });
+  const g = res.parsed_output;
+  if (!g) throw new Error(`Recorem AI returned no structured output (stop_reason: ${res.stop_reason})`);
+  return { by: "claude", questions: g.questions.slice(0, 5) };
+}
+
 export function evidence(job: Job, c: Candidate) {
   const qs = job.assessment?.questions ?? [];
   return {
@@ -178,6 +220,16 @@ export function evidence(job: Job, c: Candidate) {
     skillsCheck: c.assessment.submittedAt ? { correct: c.assessment.correct, of: qs.length, tabSwitches: c.assessment.tabSwitches, pastes: c.assessment.pastes, perQuestion: qs.map((q, i) => ({ area: q.competency, right: c.assessment.answers[i] === q.answerIndex, secs: c.assessment.secs[i] })) } : "not done",
     codingTask: c.coding ? { passed: c.coding.passed, of: c.coding.total, testRuns: c.coding.runs, submitted: !!c.coding.submittedAt, code: c.coding.code } : undefined,
     practical: c.practical?.submittedAt ? { assessor: c.practical.assessor, items: c.practical.items, notes: c.practical.notes } : c.booking ? `booked: ${c.booking.slot}` : "not booked",
+    integritySignals: c.proctor
+      ? { note: "Signals only, never proof; ask the candidate before drawing conclusions", noCameraRoute: c.proctor.declined, environment: c.proctor.env, byStep: c.proctor.byPhase }
+      : undefined,
+    videoInterview: c.video
+      ? {
+          identityPhotos: c.video.selfie ? "taken with consent" : "not taken",
+          interviewerIdentityCheck: c.video.identity ? `${c.video.identity.result} (by ${c.video.identity.by})` : "not done",
+          followUpQuestionsPrepared: c.video.followups.map((f) => f.q),
+        }
+      : undefined,
   };
 }
 

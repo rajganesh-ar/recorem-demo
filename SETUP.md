@@ -63,6 +63,48 @@ Nothing to set up by hand: section d) adds a Postgres service in the same Railwa
 
 Every call opens with the AI and recording disclosure (see `lib/voice.ts`, `firstMessage`). The candidate can ask for a human at any time.
 
+### c2) Video interview (expert or team interview)
+For software and AI/ML jobs, the candidate books "Video call with a senior engineer". After booking, their phone shows **Join video interview**.
+1. **LiveKit Cloud:** create a free project at cloud.livekit.io (the free tier is enough for demos). Under **Settings → Keys**, create a key.
+2. Set these in Railway (you type them; I never do):
+   - `LIVEKIT_URL` (starts with `wss://`)
+   - `LIVEKIT_API_KEY`
+   - `LIVEKIT_API_SECRET`
+3. Without them, the video page still works in **simulated video**: each side sees only its own camera, and the identity photos, same-person check and follow-up questions all work.
+
+What the step does:
+- **Candidate:** consents, takes two photos (front, then head turned), then joins the room. In the demo this stands in for an ID document and liveness provider, and the screen says so.
+- **Interviewer:** opens it from the review console (**Video interview → Open as interviewer**), or `/s/CODE/video/CANDIDATE_ID?as=interviewer`.
+  - Compares the photos with a live snapshot and records Same person, Not sure or Different person. This is a signal for the reviewer, not a decision.
+  - Presses **Prepare questions**: Recorem AI writes five "explain your own work" questions from the candidate's code, phone answers and skills check.
+  - Fills in the scorecard and submits.
+- Nothing is recorded. Photos stay in the session and go when it's reset.
+- Browsers need camera and microphone permission. The page must be on https (Railway is) or localhost.
+
+### c3) Fair-test checks (skills check, coding task, video interview)
+No keys needed. Before the skills check, the candidate sees what is checked and what isn't, and gives consent. Then a camera check runs: face in view, one person, real camera, screens, microphone. The test starts in full screen.
+
+During the skills check and coding task:
+- **Blocked:** copying test text out, pasting or dragging text in, right-click. Copying and pasting inside the candidate's own code still works.
+- **Paused until they come back:** leaving full screen or the test tab. If a browser can't do full screen at all, the candidate can continue without it, and the reviewer sees that.
+- **Noted (camera, on the device):** no face for 4 s, more than one face, head turned away for 6 s, camera covered or dark.
+- **Also noted:** about 5 s of talking, clicking outside the window, a large block of code appearing at once, the screenshot key, more than one screen, virtual camera software.
+- **Photos:** a small one every 60 s and at each camera signal.
+- **Deterrents:** a faint watermark with the candidate's name and ID, and question text that can't be selected.
+
+During the video interview, the candidate's camera gets the same face checks, plus tab and window signals. There's no lockdown there.
+
+**Where signals show up:** the reviewer's **Integrity signals** card (counts per step, photos, timeline), the interviewer's live panel, the audit log, and Ask Recorem AI.
+
+**Ground rules:**
+- Signals are things to ask about, never a penalty, and never an automatic decision.
+- No emotion or expression analysis, and no automatic face recognition.
+- Nothing is recorded.
+- "I can't use a camera, or I need an adjustment" leads to the no-camera route (in the real product, a supervised partner-centre session).
+- Face detection loads from a public CDN (jsdelivr and Google storage) the first time.
+
+**What it can't stop:** a second device out of camera view, a hidden earpiece, or a well-prepared helper. The video interview's "explain your own work" questions are the main check for those.
+
 ### d) Railway (hosting)
 The app is a normal Node server (`next start`) on one Railway service, plus a Railway Postgres database. `railway.json` in this folder sets the build, the start command, a health check on `/api/session` and **1 replica**.
 
@@ -71,7 +113,7 @@ The app is a normal Node server (`next start`) on one Railway service, plus a Ra
 3. **Add the database:** in the project, **+ New → Database → PostgreSQL**.
 4. **Variables:** in the app service → Variables, add:
    - `DATABASE_URL` = `${{Postgres.DATABASE_URL}}` (a reference to the database service)
-   - every key from `.env.example` that you have: `ANTHROPIC_API_KEY`, the three `ELEVENLABS_…` values, optional `CALL_ALLOWLIST`
+   - every key from `.env.example` that you have: `ANTHROPIC_API_KEY`, the three `ELEVENLABS_…` values, the three `LIVEKIT_…` values, optional `CALL_ALLOWLIST`
    - `DEMO_PASSCODE`, which is required to start or reset a session
    - `CLAUDE_EFFORT=low` if you want faster drafting on stage
 5. **Public URL:** app service → Settings → Networking → **Generate Domain**. You get `https://<name>.up.railway.app`.

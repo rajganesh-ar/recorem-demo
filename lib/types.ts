@@ -194,6 +194,42 @@ export interface Decision {
   at: number;
 }
 
+export type ProctorKind = "no_face" | "multi_face" | "look_away" | "camera_off" | "speech" | "tab" | "blur" | "fullscreen_exit" | "copy" | "paste" | "drop" | "large_insert" | "right_click" | "screenshot" | "multi_screen" | "virtual_camera";
+export type ProctorPhase = "skills" | "coding" | "video";
+export interface ProctorEnv {
+  camera: string; // device label, e.g. "Integrated Webcam"
+  virtualCam: boolean;
+  screens: "one" | "several" | "unknown";
+  faceModel: boolean; // in-browser face detection loaded
+  mic: boolean;
+  fullscreen: boolean; // browser supports full screen
+}
+/** Integrity monitoring during the skills check, coding task and video interview. Signals only. */
+export interface ProctorRun {
+  consentAt: number | null;
+  declined: boolean; // chose the no-camera route; never counts against them
+  camera: boolean;
+  env: ProctorEnv | null;
+  counts: Partial<Record<ProctorKind, number>>;
+  byPhase: Partial<Record<ProctorPhase, Partial<Record<ProctorKind, number>>>>;
+  events: { kind: ProctorKind; phase: ProctorPhase; at: number; detail?: string; snap?: string | null }[];
+  snaps: { at: number; phase: ProctorPhase; img: string }[]; // periodic small photos
+}
+
+/** Video interview step (expert / team interview) with the same-person check. */
+export interface VideoRun {
+  room: string;
+  consentAt: number | null; // candidate agreed to the identity photos and the video call
+  selfie: string | null; // front-facing photo (small JPEG data URL), demo stand-in for an ID + liveness provider
+  selfieTurn: string | null; // second photo with the head turned (simple liveness prompt)
+  candidateJoinedAt: number | null;
+  interviewerJoinedAt: number | null;
+  identity: { result: "same" | "unsure" | "different"; by: string; at: number; snapshot: string | null } | null;
+  followups: { q: string; why: string }[];
+  followupsBy: "claude" | "mock" | null;
+  followupsStatus: "none" | "running" | "done" | "failed";
+}
+
 export type Stage =
   | "applied"
   | "calling"
@@ -229,6 +265,8 @@ export interface Candidate {
   offerAt: number | null;
   coding: CodingRun | null;
   asks: QA[];
+  video?: VideoRun | null; // optional: sessions saved before v3.2 don't have it
+  proctor?: ProctorRun | null;
 }
 
 export interface AuditEvent {
@@ -255,6 +293,7 @@ export interface DemoState {
 export interface Modes {
   ai: "claude" | "mock";
   voice: "real" | "mock";
+  video: "real" | "mock";
   store: "postgres" | "supabase" | "memory";
   model: string;
   passcode: boolean;

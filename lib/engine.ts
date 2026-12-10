@@ -1,6 +1,8 @@
 import "server-only";
 import { after } from "next/server";
-import type { Candidate, DemoState, Job, Step } from "./types";
+import type { Candidate, DemoState, Job, ProctorEnv, ProctorKind, ProctorPhase, ProctorRun, Step, VideoRun } from "./types";
+import { roomName } from "./video";
+import { KINDS, PHASE_LABEL, PK } from "./integrity";
 import { getState, mutate } from "./store";
 import { audit, newCandidate } from "./state";
 import { canCallReal, fetchConversation, normalisePhone, placeCall, voiceMode } from "./voice";
@@ -195,7 +197,28 @@ export type Action =
   | { type: "autopilot.start"; count: number; every: number; jobIds?: string[] }
   | { type: "autopilot.stop" }
   | { type: "human.request"; candidateId: string }
-  | { type: "coding.save"; candidateId: string; code: string; results: { name: string; ok: boolean; got: string }[]; submit: boolean };
+  | { type: "coding.save"; candidateId: string; code: string; results: { name: string; ok: boolean; got: string }[]; submit: boolean }
+  | { type: "video.photos"; candidateId: string; selfie: string; selfieTurn: string }
+  | { type: "video.join"; candidateId: string; role: "candidate" | "interviewer" }
+  | { type: "video.identity"; candidateId: string; result: "same" | "unsure" | "different"; snapshot: string | null; by: string }
+  | { type: "proctor.consent"; candidateId: string; declined: boolean; camera: boolean; env: ProctorEnv | null }
+  | { type: "proctor.event"; candidateId: string; phase: ProctorPhase; kind: ProctorKind; detail?: string; snap?: string | null }
+  | { type: "proctor.snap"; candidateId: string; phase: ProctorPhase; img: string };
+
+export function ensureProctor(c: Candidate): ProctorRun {
+  c.proctor ??= { consentAt: null, declined: false, camera: false, env: null, counts: {}, byPhase: {}, events: [], snaps: [] };
+  return c.proctor;
+}
+const SNAP_MAX = 30_000; // small monitoring photos only
+const okSnap = (s: string | null | undefined) => !s || (s.startsWith("data:image/") && s.length <= SNAP_MAX);
+
+/** Video interview record, created on first use (older saved sessions have none). */
+export function ensureVideo(code: string, c: Candidate): VideoRun {
+  c.video ??= { room: roomName(code, c.id), consentAt: null, selfie: null, selfieTurn: null, candidateJoinedAt: null, interviewerJoinedAt: null, identity: null, followups: [], followupsBy: null, followupsStatus: "none" };
+  return c.video;
+}
+
+const PHOTO_MAX = 120_000; // data-URL characters; keeps shared state small
 
 export async function act(code: string, a: Action): Promise<{ ok: true; candidateId?: string; jobId?: string } > {
   switch (a.type) {
@@ -282,7 +305,7 @@ export async function act(code: string, a: Action): Promise<{ ok: true; candidat
         const c = findC(s, a.candidateId);
         const n = findJ(s, c.jobId).assessment?.questions.length ?? 0;
         if (!c.assessment.startedAt) {
-          c.assessment = { startedAt: Date.now(), submittedAt: null, answers: Array(n).fill(null), secs: Array(n).fill(0), tabSwitches: 0, pastes: 0, correct: null };
+          c.assessment = { startedAt: Date.now(), submittedAt: null, answers: Array(n).fill(null), secs: Array(n).fill(0), tabSwitches: c.assessment.tabSwitches ?? 0, pastes: c.assessment.pastes ?? 0, correct: null };
           audit(s, "Candidate", `${c.name} started the skills check`, { candidateId: c.id });
         }
       });
@@ -385,6 +408,88 @@ export async function act(code: string, a: Action): Promise<{ ok: true; candidat
       await mutate(code, (s) => {
         if (s.autopilot) s.autopilot.remaining = 0;
         audit(s, "Presenter", "Autopilot stopped");
+      });
+      return { ok: true };
+    case "video.photos":
+      if (!a.selfie.startsWith("data:image/") || !a.selfieTurn.startsWith("data:image/") || a.selfie.length > PHOTO_MAX || a.selfieTurn.length > PHOTO_MAX) throw new Error("Photo missing or too large");
+      await mutate(code, (s) => {
+        const c = findC(s, a.candidateId);
+        const v = ensureVideo(code, c);
+        v.consentAt = Date.now();
+        v.selfie = a.selfie;
+        v.selfieTurn = a.selfieTurn;
+        audit(s, "Candidate", `${c.name} agreed to the identity photos and took them (front and head turned). Used only to confirm the same person joins the video interview.`, { candidateId: c.id });
+      });
+      return { ok: true };
+    case "video.join":
+      await mutate(code, (s) => {
+        const c = findC(s, a.candidateId);
+        const v = ensureVideo(code, c);
+        if (a.role === "candidate") {
+          if (!v.consentAt) throw new Error("Take the identity photos first");
+          if (v.candidateJoinedAt) return false;
+          v.candidateJoinedAt = Date.now();
+          audit(s, "Candidate", `${c.name} joined the video interview`, { candidateId: c.id });
+        } else {
+          if (v.interviewerJoinedAt) return false;
+          v.interviewerJoinedAt = Date.now();
+          audit(s, "Expert interviewer", `Joined the video interview with ${c.name}`, { candidateId: c.id });
+        }
+      });
+      return { ok: true };
+    case "video.identity":
+      if (a.snapshot && (!a.snapshot.startsWith("data:image/") || a.snapshot.length > PHOTO_MAX)) throw new Error("Snapshot too large");
+      await mutate(code, (s) => {
+        const c = findC(s, a.candidateId);
+        const v = ensureVideo(code, c);
+        v.identity = { result: a.result, by: a.by, at: Date.now(), snapshot: a.snapshot };
+        const txt = a.result === "same" ? "same person as the identity photos" : a.result === "unsure" ? "not sure it is the same person" : "a different person from the identity photos";
+        audit(s, "Integrity", `${a.by.split(" (")[0]} compared the live video with ${c.name}'s identity photos: ${txt}. Signal for the reviewer, not a decision.`, { candidateId: c.id });
+      });
+      return { ok: true };
+    case "proctor.consent":
+      await mutate(code, (s) => {
+        const c = findC(s, a.candidateId);
+        const p = ensureProctor(c);
+        p.consentAt = Date.now();
+        p.declined = a.declined;
+        p.camera = a.camera && !a.declined;
+        p.env = a.env;
+        const env = a.env;
+        audit(
+          s,
+          "Candidate",
+          a.declined
+            ? `${c.name} chose the no-camera route for the tests. Offered a supervised session at a partner centre; this never counts against them.`
+            : `${c.name} agreed to integrity monitoring (camera ${p.camera ? "on" : "off"}${env ? `, ${env.screens === "several" ? "several screens" : env.screens === "one" ? "one screen" : "screens unknown"}${env.virtualCam ? ", virtual camera software" : ""}` : ""}). No video is recorded.`,
+          { candidateId: c.id },
+        );
+      });
+      return { ok: true };
+    case "proctor.event":
+      if (!KINDS.includes(a.kind) || !PHASE_LABEL[a.phase]) throw new Error("Unknown signal");
+      if (!okSnap(a.snap)) throw new Error("Snapshot too large");
+      await mutate(code, (s) => {
+        const c = findC(s, a.candidateId);
+        const p = ensureProctor(c);
+        const n = (p.counts[a.kind] ?? 0) + 1;
+        p.counts[a.kind] = n;
+        const ph = (p.byPhase[a.phase] ??= {});
+        ph[a.kind] = (ph[a.kind] ?? 0) + 1;
+        p.events = [...p.events, { kind: a.kind, phase: a.phase, at: Date.now(), detail: a.detail?.slice(0, 120), snap: a.snap ?? null }].slice(-60);
+        // keep photos only on the latest 15 events, so the shared state stays small
+        let kept = 0;
+        for (let i = p.events.length - 1; i >= 0; i--) if (p.events[i].snap && ++kept > 15) p.events[i].snap = null;
+        if (a.phase !== "video" && a.kind === "tab") c.assessment.tabSwitches++;
+        if (a.phase !== "video" && a.kind === "paste") c.assessment.pastes++;
+        if (n === 1 || n === 3 || n === 10) audit(s, "Integrity", `${c.name} · ${PHASE_LABEL[a.phase]}: ${PK[a.kind].label.toLowerCase()}${n > 1 ? ` (${n} times so far)` : ""}. Signal for the reviewer, not a penalty.`, { candidateId: c.id });
+      });
+      return { ok: true };
+    case "proctor.snap":
+      if (!okSnap(a.img) || !a.img) throw new Error("Snapshot too large");
+      await mutate(code, (s) => {
+        const p = ensureProctor(findC(s, a.candidateId));
+        p.snaps = [...p.snaps, { at: Date.now(), phase: a.phase, img: a.img }].slice(-8);
       });
       return { ok: true };
     case "human.request":

@@ -22,6 +22,14 @@ Everything works without any of this, in simulated mode, and the screens label w
 | 9 | **Real calls in a meeting** | Session page → "Real calls for this session" → Turn on (asks for the demo passcode) | Optional `CALL_ALLOWLIST` for numbers that should always get real calls | – |
 | 10 | Optional webhook | ElevenLabs → post-call webhook `https://<name>.up.railway.app/api/webhooks/elevenlabs` | `ELEVENLABS_WEBHOOK_SECRET` | – |
 
+## For the video interview step
+
+| # | What | Where | What to set | Cost (rough) |
+|---|---|---|---|---|
+| 11 | **LiveKit Cloud project** (powers "Recorem Video") | cloud.livekit.io → Settings → Keys | `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` in Railway | Free tier for demos |
+
+Without it, the video step runs as simulated video, and everything else in it still works.
+
 ## Client meeting flow: the client enters their number and gets a call
 
 1. Before the meeting: start the demo, then on the session page turn on **Real calls for this session** (asks for your demo passcode). It turns off by itself after 2 hours.
