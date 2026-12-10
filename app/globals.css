@@ -312,3 +312,8 @@ body{background:
 .steps6 li.now .k{background:var(--grad2);box-shadow:var(--glow)}
 .steps6 li.done .k{background:linear-gradient(135deg,#12A065 0%,#0B7A4B 100%)}
 .realcalls.on{border:2px solid transparent;background:linear-gradient(#fff,#fff) padding-box,linear-gradient(135deg,#12A065,#1DDBFF) border-box}
+
+/* apply form: confirm the number Ava will dial, warn on country mismatch */
+.callto { margin-top: 6px; padding: 8px 10px; border-radius: 10px; background: var(--grad-soft, #eef2ff); font-size: 14px; }
+.callto b { letter-spacing: .02em; }
+.warnline { margin-top: 6px; padding: 8px 10px; border-radius: 10px; background: #fff7e6; color: #8a5300; border: 1px solid #f3d19c; font-size: 13px; }

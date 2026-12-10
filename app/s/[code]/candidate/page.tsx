@@ -90,14 +90,31 @@ function JobList({ s, pick }: { s: DemoState; pick: (id: string) => void }) {
   );
 }
 
+const INDIA = /india|chennai|bengaluru|bangalore|mumbai|delhi|hyderabad|pune|kolkata|kochi|coimbatore|noida|gurgaon|gurugram/i;
+
+/** "+919342198457" → "+91 93421 98457"; "+12145550100" → "+1 214 555 0100". */
+function fmtPhone(p: string) {
+  const d = p.replace(/\D/g, "");
+  if (d.startsWith("91") && d.length === 12) return `+91 ${d.slice(2, 7)} ${d.slice(7)}`;
+  if (d.startsWith("1") && d.length === 11) return `+1 ${d.slice(1, 4)} ${d.slice(4, 7)} ${d.slice(7)}`;
+  return "+" + d;
+}
+
 function Apply({ job, back, submit }: { job: Job; back: () => void; submit: (name: string, phone: string, lang: "en" | "es", training: boolean) => Promise<void> }) {
   const bi = job.blueprint?.languages.includes("es");
   const [lang, setLang] = useState<"en" | "es">("en");
   const [name, setName] = useState("");
-  const [cc, setCc] = useState<"+1" | "+91">("+1");
+  // Start on the job's country so an India job doesn't default to +1.
+  const jobIn = INDIA.test(job.location) ? "+91" : "+1";
+  const [cc, setCc] = useState<"+1" | "+91">(jobIn);
   const [phone, setPhone] = useState("");
   // Full number: typed "+…" wins; otherwise country code + digits (drop a leading trunk 0, common in India).
-  const full = phone.trim().startsWith("+") ? phone.trim() : `${cc} ${phone.replace(/\D/g, "").replace(/^0+/, "")}`;
+  const typedIntl = phone.trim().startsWith("+");
+  const local = phone.replace(/\D/g, "").replace(/^0+/, "");
+  const full = typedIntl ? "+" + phone.replace(/\D/g, "") : `${cc}${local}`;
+  // Exactly 10 local digits for both countries; Indian mobiles start with 6–9, US area codes with 2–9.
+  const valid = typedIntl ? full.length >= 11 : local.length === 10 && (cc === "+91" ? /^[6-9]/.test(local) : /^[2-9]/.test(local));
+  const mismatch = !typedIntl && cc !== jobIn;
   const [ok, setOk] = useState(false);
   const [train, setTrain] = useState(false);
   const [err, setErr] = useState("");
@@ -132,7 +149,21 @@ function Apply({ job, back, submit }: { job: Job; back: () => void; submit: (nam
         </select>
         <input className="in" style={{ flex: 1 }} value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" autoComplete="tel-national" placeholder={cc === "+91" ? "98765 43210" : "214 555 0100"} />
       </div>
-      <p className="note" style={{ marginTop: 4 }}>{lang === "es" ? "Elige el país y escribe tu número." : "Pick the country, then type your number."}</p>
+      {valid ? (
+        <div className="callto">
+          <i className="ti ti-phone-call" /> {lang === "es" ? "Ava llamará al" : "Ava will call"} <b>{fmtPhone(full)}</b>
+        </div>
+      ) : (
+        <p className="note" style={{ marginTop: 4 }}>{lang === "es" ? "Elige el país y escribe tu número de 10 dígitos." : "Pick the country, then type your 10-digit number."}</p>
+      )}
+      {mismatch && (
+        <div className="warnline">
+          <i className="ti ti-alert-triangle" />{" "}
+          {lang === "es"
+            ? `Este empleo está en ${jobIn === "+91" ? "India" : "EE. UU."}. ¿Seguro que tu número es ${cc === "+1" ? "de EE. UU. (+1)" : "de India (+91)"}?`
+            : `This job is in ${jobIn === "+91" ? "India" : "the US"}. Is your number really ${cc === "+1" ? "a US (+1)" : "an Indian (+91)"} number?`}
+        </div>
+      )}
       <label className="consent">
         <input type="checkbox" checked={ok} onChange={(e) => setOk(e.target.checked)} />
         <span>{t.consent}</span>
@@ -144,7 +175,7 @@ function Apply({ job, back, submit }: { job: Job; back: () => void; submit: (nam
       {err && <div className="err">{err}</div>}
       <button
         className="btn pri big"
-        disabled={!ok || !name.trim() || full.replace(/\D/g, "").length < 10 || busy}
+        disabled={!ok || !name.trim() || !valid || busy}
         onClick={async () => {
           setBusy(true);
           setErr("");
