@@ -53,11 +53,14 @@ async function startCall(code: string, candidateId: string, actor: string) {
         audit(s, "Recorem", `Ava is dialling ${c.phoneMasked}`, { candidateId });
       });
     } catch (e) {
+      // Keep provider details in the server log only. Fall back to a simulated call so the journey continues.
+      console.error("[call] real call failed:", (e as Error).message);
+      const notAllowed = /not allowed|unverified|permission/i.test((e as Error).message);
       await mutate(code, (s) => {
         const c = findC(s, candidateId);
-        c.call = { ...c.call, status: "failed", mode: "real", error: (e as Error).message };
-        c.stage = "applied";
-        audit(s, "Recorem", `Call failed: ${(e as Error).message}`, { candidateId });
+        const j = findJ(s, c.jobId);
+        c.call = { ...c.call, status: "in-progress", mode: "mock", error: null, startedAt: Date.now() + 3000, script: mockScript(j.slug === "custom" ? "cna" : j.slug, c.name, j.title, j.employer, c.language) };
+        audit(s, "Recorem", `The real call to ${c.phoneMasked} couldn't be placed (${notAllowed ? "this number isn't approved for calls" : "the phone service didn't accept it"}). Running a simulated call instead.`, { candidateId });
       });
     }
   } else {

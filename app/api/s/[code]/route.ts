@@ -37,7 +37,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ code: 
   const { passcode, realCalls } = (await req.json().catch(() => ({}))) as { passcode?: string; realCalls?: boolean };
   if (!process.env.DEMO_PASSCODE) return NextResponse.json({ error: "Set DEMO_PASSCODE on the server before turning on real calls." }, { status: 400 });
   if (passcode !== process.env.DEMO_PASSCODE) return NextResponse.json({ error: "Wrong passcode" }, { status: 401 });
-  if (realCalls && voiceMode !== "real") return NextResponse.json({ error: "Phone calls aren't configured yet (ElevenLabs keys missing)." }, { status: 400 });
+  if (realCalls && voiceMode !== "real") return NextResponse.json({ error: "Phone calls aren't configured yet (voice keys missing)." }, { status: 400 });
   await mutate(code.toUpperCase(), (s) => {
     s.realCallsUntil = realCalls ? Date.now() + 2 * 60 * 60 * 1000 : null;
     audit(s, "Presenter", realCalls ? "Real calls on for this session (2 hours): applicants who give consent get a real call from Ava" : "Real calls off for this session");
