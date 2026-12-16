@@ -12,6 +12,7 @@ const j = async (path, body, method = body ? "POST" : "GET") => {
   return { s: r.status, d };
 };
 let code;
+const PASS = process.env.DEMO_PASSCODE ? { passcode: process.env.DEMO_PASSCODE } : {};
 const A = (a) => j(`/api/s/${code}/action`, a);
 const S = async () => (await j(`/api/s/${code}`)).d.state;
 const C = async (id) => (await S()).candidates.find((c) => c.id === id);
@@ -49,10 +50,10 @@ async function callAndScore(cid) {
 
   // ---- scenarios
   for (const sc of ["secure-tech", "compliance"]) {
-    const r = await j(`/api/s/${code}`, { scenario: sc });
+    const r = await j(`/api/s/${code}`, { ...PASS, scenario: sc });
     ok(`Switch to scenario ${sc}`, r.s === 200, r.d.error || "");
   }
-  await j(`/api/s/${code}`, { scenario: "full" });
+  await j(`/api/s/${code}`, { ...PASS, scenario: "full" });
 
   // ---- A. care worker: draft, publish, apply, call, skills check, centre, practical, decide, offer
   const gen = await j(`/api/s/${code}/generate`, { jobId: "job-cna" });
@@ -216,7 +217,7 @@ async function callAndScore(cid) {
   ok("Closed job refuses applications", closed.s !== 200, closed.d.error);
 
   // ---- G. reset
-  const rs = await j(`/api/s/${code}`, { reset: true });
+  const rs = await j(`/api/s/${code}`, { ...PASS, reset: true });
   s = await S();
   ok("Reset brings back clean samples", s.candidates.filter((c) => !c.sample).length === 0, `status ${rs.s}, ${s.candidates.length} candidates`);
 
