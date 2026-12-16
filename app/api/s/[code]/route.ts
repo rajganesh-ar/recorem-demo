@@ -5,16 +5,18 @@ import { mutate, resetState } from "@/lib/store";
 import { audit } from "@/lib/state";
 import { voiceMode } from "@/lib/voice";
 import { modes } from "@/lib/modes";
+import { markSeen, presence } from "@/lib/presence";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
-export async function GET(_req: Request, { params }: { params: Promise<{ code: string }> }) {
+export async function GET(req: Request, { params }: { params: Promise<{ code: string }> }) {
   const { code } = await params;
   try {
     const s = await tick(code.toUpperCase());
     if (!s) return NextResponse.json({ error: "Session not found" }, { status: 404 });
-    return NextResponse.json({ state: publicState(s), modes: modes() }, { headers: { "Cache-Control": "no-store" } });
+    markSeen(s.code, new URL(req.url).searchParams.get("as"));
+    return NextResponse.json({ state: publicState(s), modes: modes(), presence: presence(s.code) }, { headers: { "Cache-Control": "no-store" } });
   } catch (e) {
     return NextResponse.json({ error: (e as Error).message }, { status: 500 });
   }

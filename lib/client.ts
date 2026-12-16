@@ -1,10 +1,12 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { DemoState, Modes } from "./types";
+import type { Seat } from "./presence";
 import type { Action } from "./engine";
 
-export function useDemo(code: string, every = 1000) {
+export function useDemo(code: string, every = 1000, seat?: Seat) {
   const [state, setState] = useState<DemoState | null>(null);
+  const [presence, setPresence] = useState<Partial<Record<Seat, number>>>({});
   const [modes, setModes] = useState<Modes | null>(null);
   const [error, setError] = useState<string | null>(null);
   const busy = useRef(false);
@@ -13,20 +15,21 @@ export function useDemo(code: string, every = 1000) {
     if (busy.current) return;
     busy.current = true;
     try {
-      const r = await fetch(`/api/s/${code}`, { cache: "no-store" });
+      const r = await fetch(`/api/s/${code}${seat ? `?as=${seat}` : ""}`, { cache: "no-store" });
       const j = await r.json();
       if (!r.ok) setError(j.error ?? "Error");
       else {
         setError(null);
         setState(j.state);
         setModes(j.modes);
+        setPresence(j.presence ?? {});
       }
     } catch {
       setError("Connection lost, retrying…");
     } finally {
       busy.current = false;
     }
-  }, [code]);
+  }, [code, seat]);
 
   useEffect(() => {
     refresh();
@@ -56,7 +59,7 @@ export function useDemo(code: string, every = 1000) {
     [code, refresh],
   );
 
-  return { state, modes, error, act, generate, refresh };
+  return { state, modes, error, act, generate, refresh, presence };
 }
 
 export const ago = (t: number | null | undefined) => {

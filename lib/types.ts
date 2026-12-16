@@ -115,6 +115,39 @@ export interface Job {
   assessment: Assessment | null;
   autoCall: boolean;
   publishedAt: number | null;
+  /** Last edit made by hand (not by Recorem AI). */
+  editedAt?: number | null;
+  editedBy?: string | null;
+  /** Latest Recorem AI suggestion or check, per part of the job. The employer accepts or ignores it. */
+  assist?: Partial<Record<AssistPart, AiAssist>>;
+}
+
+export type AssistPart = "details" | "workflow" | "interview" | "assessment";
+
+export interface AiFinding {
+  level: "fix" | "improve";
+  where: string;
+  issue: string;
+  fix: string;
+  source: "rules" | "ai";
+}
+
+export interface AiSuggestion {
+  details?: { title: string; employer: string; location: Location; pay: string; jd: string };
+  steps?: { type: StepType; name: string; detail: string }[];
+  competencies?: { name: string; question: string; lookFor: string }[];
+  questions?: { prompt: string; options: string[]; answerIndex: number; competency: string; why: string }[];
+  checklist?: string[];
+}
+
+export interface AiAssist {
+  mode: "suggest" | "verify";
+  status: "running" | "done" | "failed";
+  by: "claude" | "mock" | null;
+  at: number;
+  summary?: string;
+  findings?: AiFinding[];
+  suggestion?: AiSuggestion;
 }
 
 export interface Line {

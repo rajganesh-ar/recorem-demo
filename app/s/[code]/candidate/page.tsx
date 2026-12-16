@@ -3,6 +3,7 @@ import { use, useEffect, useRef, useState } from "react";
 import { useDemo } from "@/lib/client";
 import type { Candidate, DemoState, Job } from "@/lib/types";
 import { CallTimer, Loading, ModeBanner, QR, Toasts, Transcript } from "@/components/ui";
+import { PhoneNotify } from "@/components/Live";
 import { runTests } from "@/lib/runTests";
 import { Proctored } from "@/components/Integrity";
 
@@ -13,7 +14,7 @@ const T = {
 
 export default function CandidatePage({ params }: { params: Promise<{ code: string }> }) {
   const { code } = use(params);
-  const { state, modes, error, act } = useDemo(code);
+  const { state, modes, error, act } = useDemo(code, 1000, "candidate");
   const key = `recorem-cand-${code}`;
   const [cid, setCid] = useState<string | null>(null);
   const [jobId, setJobId] = useState<string | null>(null);
@@ -46,6 +47,7 @@ export default function CandidatePage({ params }: { params: Promise<{ code: stri
           )}
         </div>
         <ModeBanner modes={modes} error={error} />
+        {me && <PhoneNotify c={me} employer={state.jobs.find((j) => j.id === me.jobId)?.employer ?? "the employer"} />}
         {me && <Toasts s={state} match={(e) => e.candidateId === me.id && e.actor !== "Candidate" && !e.text.startsWith("Simulated")} />}
         <div className="mbody">
           {me ? (
@@ -63,7 +65,14 @@ export default function CandidatePage({ params }: { params: Promise<{ code: stri
               }}
             />
           ) : (
-            <JobList s={state} pick={setJobId} />
+            <JobList
+              s={state}
+              pick={setJobId}
+              resume={(id) => {
+                localStorage.setItem(key, id);
+                setCid(id);
+              }}
+            />
           )}
         </div>
       </div>
@@ -71,8 +80,9 @@ export default function CandidatePage({ params }: { params: Promise<{ code: stri
   );
 }
 
-function JobList({ s, pick }: { s: DemoState; pick: (id: string) => void }) {
+function JobList({ s, pick, resume }: { s: DemoState; pick: (id: string) => void; resume: (id: string) => void }) {
   const open = s.jobs.filter((j) => j.status === "published");
+  const mine = s.candidates.filter((c) => !c.sample && !c.auto).slice(0, 4);
   return (
     <>
       <h1>Open jobs near Dallas–Fort Worth</h1>
@@ -93,6 +103,17 @@ function JobList({ s, pick }: { s: DemoState; pick: (id: string) => void }) {
         </button>
       ))}
       {!open.length && <div className="empty">No jobs published yet. The employer is drafting one now.</div>}
+      {mine.length > 0 && (
+        <div className="handoff">
+          <b><i className="ti ti-devices" /> Applied on your phone? Continue here</b>
+          <div className="note">Do the skills check, coding task or video interview on a laptop. (Demo shortcut: the real app sends a sign-in link to your phone.)</div>
+          {mine.map((c) => (
+            <button key={c.id} className="btn sm" onClick={() => resume(c.id)}>
+              Continue as {c.name}
+            </button>
+          ))}
+        </div>
+      )}
       <p className="note" style={{ marginTop: 14 }}>Demo: all employers are fictional.</p>
     </>
   );

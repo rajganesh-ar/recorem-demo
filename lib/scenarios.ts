@@ -1,9 +1,13 @@
 /** Demo scenarios: each one is a starting state plus a script for the presenter. Shared by server and screens. */
 
+export type ScriptPage = "employer" | "review" | "candidate" | "centre" | "interviewer" | "present";
+
 export interface ScriptStep {
   device: "Laptop 1" | "Laptop 2" | "iPad" | "Mobile" | "Presenter" | "Any";
   do: string;
   say: string;
+  /** Which screen the step happens on, when a device shows more than one (e.g. Laptop 1 as employer and reviewer). */
+  page?: ScriptPage;
 }
 
 export interface Scenario {
@@ -82,6 +86,28 @@ export const SCENARIOS: Scenario[] = [
       { device: "Mobile", do: "Apply to Backend Engineer; take the call.", say: "System design and debugging stories, scored on a rubric." },
       { device: "Mobile", do: "Answer 3 questions, then fix paginate() and run the tests.", say: "Real code, real tests, in the browser." },
       { device: "Laptop 2", do: "Open the coding card, then Ask Recorem AI: “Do the integrity signals change anything?”", say: "Recorem AI answers only from the evidence and never decides." },
+    ],
+  },
+  {
+    id: "secure-tech",
+    title: "Tech hire with lockdown, video interview and co-pilot",
+    minutes: 15,
+    icon: "ti-lock-check",
+    audience: "Tech employers worried about fake candidates and interview-help tools",
+    summary: "A volunteer applies on the phone and gets Ava's call, then continues on a laptop: the Recorem Secure app locks the PC for the skills check and coding task, and an expert interviews them on video from the iPad with the Recorem AI co-pilot. The reviewer sees every signal live and decides.",
+    devices: "Mobile (candidate), Laptop 2 (candidate's laptop), iPad (interviewer), Laptop 1 (employer and reviewer)",
+    script: [
+      { device: "Laptop 1", page: "employer", do: "Employer console: point at the live strip (screens connected) and the numbers row. Open Insights and fairness.", say: "This is a hiring week across four jobs. Every number updates live while we run the demo." },
+      { device: "Mobile", do: "Backend Engineer → tick consent → apply.", say: "No CV. One minute. Consent comes first." },
+      { device: "Mobile", do: "Answer Ava's call (or watch the simulated call if real calls are off).", say: "Ava says she's an AI and that the call is recorded, then asks about systems the candidate built." },
+      { device: "Laptop 1", page: "employer", do: "Live calls: the transcript and coverage fill in as they talk.", say: "Every score is backed by a quote from the candidate." },
+      { device: "Laptop 2", do: "Open the candidate link → \"Continue as …\" → Get a code for the desktop app. Open Recorem Secure and type the code. Close the flagged apps, then Lock this PC and start.", say: "For high-stakes steps the PC is locked: interview-help tools, remote control and screen sharing are closed first, with the candidate's agreement." },
+      { device: "Laptop 2", do: "Skills check, then fix paginate() and run the tests. Try Alt+Tab, and open WhatsApp from Task Manager: the test pauses.", say: "Real code and real tests. The app can't see a phone, so the video interview checks they understand their own code." },
+      { device: "Laptop 1", page: "review", do: "Review console: the candidate is at the top with a pulsing dot when a signal arrives. Open the Integrity signals card.", say: "Signals, not verdicts. Nobody is rejected by a machine." },
+      { device: "Laptop 2", do: "Leave secure mode. Book \"Video call with a senior engineer\", take the two identity photos, join the video room.", say: "Same person on the phone, in the test and on video: that's the identity chain." },
+      { device: "iPad", page: "interviewer", do: "Test centre → Interviews → Join as interviewer. Do the same-person check, then use the co-pilot's suggested questions. Submit the scorecard.", say: "The co-pilot tracks what's covered and suggests follow-ups. It never judges personality or emotion." },
+      { device: "Laptop 1", page: "review", do: "Read the evidence, then Advance to employer. Switch to the employer tab: Verified records → Make offer.", say: "A named person decides. The candidate gets feedback either way." },
+      { device: "Mobile", do: "Show the offer notification on the phone.", say: "The candidate owns a verified record they can take to their next job." },
     ],
   },
   {

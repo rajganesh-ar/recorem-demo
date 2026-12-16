@@ -15,7 +15,7 @@ const INTERVIEWER = "Priya Nair (expert interviewer)";
 export default function VideoPage({ params, searchParams }: { params: Promise<{ code: string; cid: string }>; searchParams: Promise<{ as?: string }> }) {
   const { code, cid } = use(params);
   const role = use(searchParams).as === "interviewer" ? "interviewer" : "candidate";
-  const { state, modes, error, act } = useDemo(code, 1500);
+  const { state, modes, error, act } = useDemo(code, 1500, role === "interviewer" ? "interviewer" : "candidate");
   if (!state) return <Loading />;
   const c = state.candidates.find((x) => x.id === cid);
   const job = state.jobs.find((j) => j.id === c?.jobId);

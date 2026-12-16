@@ -4,28 +4,32 @@ import { useDemo, ago, mmss } from "@/lib/client";
 import type { Candidate, DemoState } from "@/lib/types";
 import { IntegrityTimeline, PhaseCounts } from "@/components/Integrity";
 import { integrityTotal } from "@/lib/integrity";
+import { CountUp, LiveStrip, freshSignal } from "@/components/Live";
 import { Feed, Header, Loading, ModeBanner, REC, ScoreList, StageChip, Toasts, ScriptDrawer, Transcript } from "@/components/ui";
 
 const REVIEWER = "Jordan Lee (Recorem reviewer)";
 
 export default function Review({ params }: { params: Promise<{ code: string }> }) {
   const { code } = use(params);
-  const { state, modes, error, act } = useDemo(code);
+  const { state, modes, error, act, presence } = useDemo(code, 1000, "review");
   const [sel, setSel] = useState<string | null>(null);
-  const [showSamples, setShowSamples] = useState(false);
+  const [showSamples, setShowSamples] = useState(true);
   if (!state) return <Loading />;
-  const list = state.candidates.filter((c) => showSamples || !c.sample);
+  // live candidates first, newest first; then the fictional samples
+  const list = [...state.candidates.filter((c) => !c.sample), ...state.candidates.filter((c) => c.sample && showSamples)];
+  const waiting = state.candidates.filter((x) => !x.decision && (x.practical?.submittedAt || (x.callScore && x.assessment.submittedAt && !x.booking))).length;
   const c = state.candidates.find((x) => x.id === sel) ?? list[0];
   return (
     <div className="app">
       <Header product="Review console" who="Jordan Lee · Reviewer" initials="JL" code={code} />
       <ModeBanner modes={modes} error={error} />
-      <Toasts s={state} match={(e) => !e.text.startsWith("Simulated") && !/\(simulated\)|auto-dial/.test(e.text)} />
-      <ScriptDrawer s={state} device="Laptop 2" />
+      <LiveStrip s={state} presence={presence} />
+      <Toasts s={state} match={(e) => e.actor === "Integrity" || (!e.text.startsWith("Simulated") && !/\(simulated\)|auto-dial|\(sample\)/.test(e.text))} />
+      <ScriptDrawer s={state} device="Laptop 2" page="review" />
       <div className="body">
         <div style={{ width: 340, borderRight: "1px solid var(--line)", display: "flex", flexDirection: "column", flex: "none", background: "#fff" }}>
           <div className="pane-h">
-            Queue <label className="note" style={{ fontWeight: 400 }}><input type="checkbox" checked={showSamples} onChange={(e) => setShowSamples(e.target.checked)} /> show samples</label>
+            <span>Queue · <CountUp value={waiting} /> waiting</span> <label className="note" style={{ fontWeight: 400 }}><input type="checkbox" checked={showSamples} onChange={(e) => setShowSamples(e.target.checked)} /> show samples</label>
           </div>
           <div className="scroll" style={{ flex: 1 }}>
             <table className="t">
@@ -35,7 +39,8 @@ export default function Review({ params }: { params: Promise<{ code: string }> }
                   return (
                     <tr key={x.id} className={`click ${c?.id === x.id ? "sel" : ""}`} onClick={() => setSel(x.id)}>
                       <td>
-                        <b>{x.name}</b> {x.sample && <span className="chip">sample</span>}
+                        <b>{x.name}</b> {x.sample ? <span className="chip">sample</span> : x.auto ? <span className="chip">simulated</span> : <span className="chip info">live</span>}
+                        {freshSignal(x) && <span className="qdot" title="New integrity signal in the last minute" />}
                         <div className="note">{j.title} · {ago(x.appliedAt)}</div>
                       </td>
                       <td style={{ textAlign: "right" }}>

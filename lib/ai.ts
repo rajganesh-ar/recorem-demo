@@ -2,7 +2,7 @@ import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
-import type { Assessment, Blueprint, CallScore, Candidate, CopilotNote, Job, Line, StepType } from "./types";
+import type { AiSuggestion, Assessment, AssistPart, Blueprint, CallScore, Candidate, CopilotNote, Job, Line, StepType } from "./types";
 import { ASSESSMENTS, BLUEPRINTS, STEPS, guessSlug, metaFor, sid } from "./seed";
 
 export const aiMode: "claude" | "mock" = process.env.ANTHROPIC_API_KEY ? "claude" : "mock";
@@ -308,6 +308,9 @@ export function evidence(job: Job, c: Candidate) {
 export async function askAboutCandidate(job: Job, c: Candidate, question: string): Promise<{ a: string; by: "claude" | "mock" }> {
   if (aiMode === "mock") {
     await new Promise((r) => setTimeout(r, 1200));
+    const { protectedTopic } = await import("./verify");
+    if (protectedTopic(question))
+      return { by: "mock", a: "(Simulated answer.) I can't help with that. It's about a protected characteristic, which must play no part in the decision. I can only answer from the job-related evidence: the interview, skills check, practical and integrity signals." };
     const s = c.callScore;
     const best = s ? [...s.scores].sort((a, b) => b.score - a.score)[0] : null;
     const low = s ? [...s.scores].sort((a, b) => a.score - b.score)[0] : null;
@@ -331,4 +334,125 @@ Reviewer's question: ${question}` }],
   });
   const text = res.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join(" ").trim();
   return { a: text || "No answer.", by: "claude" };
+}
+
+/* ------------------------------------------- suggest and verify, part by part */
+
+const PART_NAME: Record<AssistPart, string> = { details: "job details", workflow: "hiring workflow", interview: "phone interview questions", assessment: "skills check" };
+
+const SuggestSchema = z.object({
+  summary: z.string().describe("One or two sentences for the employer: what you suggest and why"),
+  details: z.object({ title: z.string(), employer: z.string(), location: z.enum(["Dallas, TX", "Fort Worth, TX", "New York City, NY", "Remote, US"]), pay: z.string(), jd: z.string().describe("A clear job description, 120-220 words, plain English, with duties, schedule, requirements and pay") }).nullable(),
+  steps: z.array(z.object({ type: z.enum(STEP_TYPES), name: z.string(), detail: z.string() })).describe("Only steps missing from the current workflow; empty if none"),
+  competencies: z.array(z.object({ name: z.string(), question: z.string().describe("Spoken, one sentence"), lookFor: z.string() })).describe("New interview areas, up to 3, not repeating existing ones"),
+  questions: z.array(z.object({ prompt: z.string(), options: z.array(z.string()).describe("Exactly 4"), answerIndex: z.number().int(), competency: z.string(), why: z.string() })).describe("New scenario questions, up to 3"),
+  checklist: z.array(z.string()).describe("New observable practical checklist items, up to 3"),
+});
+
+const VerifySchema = z.object({
+  summary: z.string().describe("Two sentences, neutral: overall quality and the most important fix"),
+  findings: z.array(z.object({ level: z.enum(["fix", "improve"]), where: z.string().describe("e.g. “Question 3” or “Job description”"), issue: z.string(), fix: z.string().describe("A concrete rewrite or action") })).describe("At most 8, most important first; empty if all good"),
+});
+
+const ASSIST_SYSTEM = `${GEN_SYSTEM}
+
+You are helping an employer who is building this job BY HAND. They stay in charge: you only suggest or check, and they choose what to accept.
+- When suggesting, fill gaps; never repeat what they already have. Fill only the field for the part requested; leave the others empty (or null).
+- When verifying, check: Recorem's hard rules above, US equal-opportunity risks (protected topics, biased wording), whether questions are job-related and scoreable from evidence, clear plain English, one question at a time, multiple-choice quality (one clearly best answer, plausible distractors, no giveaways), and observable checklist items. Be specific and brief. Never invent problems; if it's good, say so.`;
+
+function jobContext(job: Job) {
+  return JSON.stringify({ title: job.title, employer: job.employer, location: job.location, pay: job.pay, jd: job.jd.slice(0, 4000), steps: job.steps.map((s) => ({ type: s.type, name: s.name })), interview: job.blueprint?.competencies.map(({ name, question, lookFor }) => ({ name, question, lookFor })), skillsCheck: job.assessment?.questions.map(({ prompt, options, answerIndex, competency }) => ({ prompt, options, answerIndex, competency })), practical: job.assessment?.practical.checklist });
+}
+
+const GENERIC_COMPS: [string, string, string][] = [
+  ["Reliability", "Tell me about a time you had to be on time or finish something even though it was hard.", "A concrete example; plans ahead; tells someone early if there's a problem."],
+  ["Safety", "What would you do if you saw something unsafe at work?", "Stops, makes it safe if they can, reports it, doesn't ignore it."],
+  ["Learning on the job", "Tell me about something new you had to learn quickly for work.", "How they learned, asked for help, and used it."],
+  ["Customer care", "Tell me about a time you helped an upset customer or client.", "Listens, stays calm, solves or escalates, follows up."],
+];
+const EXTRA_Q: Record<string, { prompt: string; options: string[]; answerIndex: number; competency: string; why: string }[]> = {
+  cna: [{ prompt: "A resident refuses their shower today. What do you do?", options: ["Insist, because it's on the schedule", "Respect the choice, offer another time and tell the nurse", "Skip it and say nothing", "Ask a family member to make them"], answerIndex: 1, competency: "Dignity and privacy", why: "Residents have the right to refuse; the nurse needs to know." }],
+  electrician: [{ prompt: "Your meter shows no voltage on a circuit you locked out. What next?", options: ["Start work", "Test the meter on a known live source, then re-test", "Ask the foreman", "Remove the lock to check"], answerIndex: 1, competency: "Lockout/tagout", why: "Live-dead-live testing proves the meter works." }],
+  engineer: [{ prompt: "An endpoint is slow only for large customers. What do you check first?", options: ["Rewrite it in another language", "Query plans and N+1 queries for large data sets", "Add more servers", "Increase the timeout"], answerIndex: 1, competency: "Slow query", why: "Data-size problems usually come from queries." }],
+  warehouse: [{ prompt: "A pallet on a high rack is leaning. What do you do?", options: ["Push it back by hand", "Keep picking around it", "Stop, block the aisle and tell the supervisor", "Lower it fast with the forklift"], answerIndex: 2, competency: "Safety habits", why: "Make it safe for others, then report." }],
+  custom: [
+    { prompt: "You notice a mistake you made yesterday that nobody caught. What do you do?", options: ["Say nothing", "Tell your supervisor and help fix it", "Blame the system", "Wait to see if anyone notices"], answerIndex: 1, competency: "Reliability", why: "Owning mistakes keeps customers and coworkers safe." },
+    { prompt: "You'll be 20 minutes late because of a traffic accident. What do you do?", options: ["Arrive late and explain then", "Call or message your supervisor right away", "Skip the shift", "Ask a coworker to cover without telling anyone"], answerIndex: 1, competency: "Reliability", why: "Early notice lets the team plan." },
+    { prompt: "A coworker lifts a heavy box with a bent back. What do you do?", options: ["Ignore it, it's their choice", "Offer to help and suggest a safer lift", "Report them for discipline", "Film it"], answerIndex: 1, competency: "Safety", why: "Help first; safety is everyone's job." },
+  ],
+};
+
+async function mockSuggest(job: Job, part: AssistPart): Promise<{ summary: string; suggestion: AiSuggestion }> {
+  await new Promise((r) => setTimeout(r, 1800));
+  const text = `${job.title}\n${job.jd}`;
+  const g = job.slug !== "custom" ? job.slug : guessSlug(text);
+  const slug = g !== "custom" ? g : /\b(aide|caregiver|home care|patient|health)\b/i.test(text) ? "cna" : /\b(forklift|picker|packer|driver|delivery)\b/i.test(text) ? "warehouse" : "custom";
+  const k = slug === "custom" ? null : slug;
+  if (part === "details") {
+    const m = k ? metaFor(k) : null;
+    const title = job.title && job.title !== "New job" ? job.title : m?.title ?? "Customer Service Associate";
+    const employer = job.employer || m?.employer || "Your company";
+    const pay = /\$/.test(job.pay) ? job.pay : m?.pay ?? "$17–20/h";
+    const jd = `${title} at ${employer} (${job.location}). Pay: ${pay}.\n\nWhat you'll do:\n- The day-to-day work of a ${title.toLowerCase()}, following safety and quality standards\n- Work with your team and supervisor to hit daily goals\n- Keep clear records and report problems early\n\nWhat you need:\n- The skills and any licence the role requires, or willingness to learn\n- Reliable attendance for the agreed schedule\n- Able to do the essential tasks, with or without reasonable accommodation\n\nHow hiring works: apply in a minute with no CV, take a short phone interview with Recorem AI, then a skills check. A person from ${employer} reviews every application.`;
+    return { summary: "Filled the gaps with a clear title, pay range and plain-English description. Edit anything before saving.", suggestion: { details: { title, employer, location: job.location, pay, jd: job.jd.trim().length > 200 ? job.jd : jd } } };
+  }
+  if (part === "workflow") {
+    const want = STEPS[k ?? "warehouse"].filter((t) => !job.steps.some((s) => s.type === t));
+    const { STEP_LIBRARY } = await import("./seed");
+    const steps = want.map((t) => ({ type: t, name: STEP_LIBRARY[t].name, detail: STEP_LIBRARY[t].detail }));
+    return { summary: steps.length ? `Suggest adding ${steps.length} step${steps.length > 1 ? "s" : ""} that similar jobs use.` : "Your workflow already has the steps similar jobs use.", suggestion: { steps } };
+  }
+  if (part === "interview") {
+    const have = new Set((job.blueprint?.competencies ?? []).map((c) => c.name.toLowerCase()));
+    const pool: [string, string, string][] = [...(k ? BLUEPRINTS[k].competencies.map((c) => [c.name, c.question, c.lookFor] as [string, string, string]) : []), ...GENERIC_COMPS];
+    const competencies = pool.filter(([n]) => !have.has(n.toLowerCase())).slice(0, 3).map(([name, question, lookFor]) => ({ name, question, lookFor }));
+    return { summary: competencies.length ? `Suggest ${competencies.length} more interview areas, each with what a strong answer shows.` : "Your interview already covers the usual areas.", suggestion: { competencies } };
+  }
+  const haveQ = new Set((job.assessment?.questions ?? []).map((q) => q.prompt.toLowerCase()));
+  const pool = [...(k ? ASSESSMENTS[k].questions : []), ...(k ? EXTRA_Q[k] : []), ...EXTRA_Q.custom];
+  const questions = pool.filter((q) => !haveQ.has(q.prompt.toLowerCase())).slice(0, 3).map(({ prompt, options, answerIndex, competency, why }) => ({ prompt, options, answerIndex, competency, why }));
+  const haveC = new Set((job.assessment?.practical.checklist ?? []).map((c) => c.toLowerCase()));
+  const checklist = (k ? ASSESSMENTS[k].practical.checklist : ["Follows the safety steps without prompting", "Explains what they are doing and why", "Finishes the task to standard in the time given"]).filter((c) => !haveC.has(c.toLowerCase())).slice(0, 3);
+  return { summary: `Suggest ${questions.length} scenario question${questions.length === 1 ? "" : "s"}${checklist.length ? ` and ${checklist.length} practical checklist items` : ""}.`, suggestion: { questions, checklist } };
+}
+
+export async function suggestFor(job: Job, part: AssistPart): Promise<{ summary: string; suggestion: AiSuggestion; by: "claude" | "mock" }> {
+  if (aiMode === "mock") return { ...(await mockSuggest(job, part)), by: "mock" };
+  const res = await client().messages.parse({
+    model: MODEL,
+    max_tokens: 8000,
+    thinking: { type: "adaptive" },
+    output_config: { effort: "low", format: zodOutputFormat(SuggestSchema) },
+    system: ASSIST_SYSTEM,
+    messages: [{ role: "user", content: `The job so far:\n${jobContext(job)}\n\nSuggest improvements to the ${PART_NAME[part]} only.` }],
+  });
+  const g = res.parsed_output;
+  if (!g) throw new Error(`Recorem AI returned no structured output (stop_reason: ${res.stop_reason})`);
+  const sug: AiSuggestion = {};
+  if (part === "details" && g.details) sug.details = g.details;
+  if (part === "workflow") sug.steps = g.steps.filter((s) => (STEP_TYPES as readonly string[]).includes(s.type) && !job.steps.some((x) => x.type === s.type));
+  if (part === "interview") sug.competencies = g.competencies.slice(0, 3);
+  if (part === "assessment") {
+    sug.questions = g.questions.slice(0, 3).map((q) => ({ ...q, options: q.options.slice(0, 4), answerIndex: Math.max(0, Math.min(3, q.answerIndex)) }));
+    sug.checklist = g.checklist.slice(0, 3);
+  }
+  return { summary: g.summary, suggestion: sug, by: "claude" };
+}
+
+export async function verifyWithAi(job: Job, part: AssistPart): Promise<{ summary: string; findings: { level: "fix" | "improve"; where: string; issue: string; fix: string }[]; by: "claude" | "mock" }> {
+  if (aiMode === "mock") {
+    await new Promise((r) => setTimeout(r, 1500));
+    return { summary: "", findings: [], by: "mock" };
+  }
+  const res = await client().messages.parse({
+    model: MODEL,
+    max_tokens: 8000,
+    thinking: { type: "adaptive" },
+    output_config: { effort: "low", format: zodOutputFormat(VerifySchema) },
+    system: ASSIST_SYSTEM,
+    messages: [{ role: "user", content: `The job so far:\n${jobContext(job)}\n\nCheck the ${PART_NAME[part]} only.` }],
+  });
+  const g = res.parsed_output;
+  if (!g) throw new Error(`Recorem AI returned no structured output (stop_reason: ${res.stop_reason})`);
+  return { summary: g.summary, findings: g.findings.slice(0, 8), by: "claude" };
 }

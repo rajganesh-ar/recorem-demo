@@ -2,18 +2,19 @@
 import { use, useEffect, useState } from "react";
 import { QR, ModeBanner } from "@/components/ui";
 import { useDemo } from "@/lib/client";
+import { LiveStrip } from "@/components/Live";
 import { SCENARIOS, scenarioById } from "@/lib/scenarios";
 
 const DEVICES = [
   { path: "employer", icon: "ti-device-laptop", name: "Laptop 1 · Employer", text: "Draft jobs with Recorem AI, design the workflow, watch live calls, send offers." },
-  { path: "review", icon: "ti-device-desktop", name: "Laptop 2 · Reviewer", text: "Recorem reviewer reads the evidence and decides. AI only recommends." },
-  { path: "centre", icon: "ti-device-ipad", name: "iPad · Test centre", text: "Kiosk check-in by booking code, then the assessor's practical checklist." },
+  { path: "review", icon: "ti-device-desktop", name: "Laptop 2 · Reviewer", text: "Recorem reviewer reads the evidence and decides. In the tech demo, Laptop 2 is the candidate's laptop and the reviewer moves to Laptop 1." },
+  { path: "centre", icon: "ti-device-ipad", name: "iPad · Test centre and interviews", text: "Kiosk check-in, the assessor's checklist, and the Interviews tab where the expert joins video interviews with the co-pilot." },
   { path: "candidate", icon: "ti-device-mobile", name: "Mobile · Candidate", text: "Pick a job, apply, take the AI call, skills check, verified record." },
 ];
 
 export default function Hub({ params }: { params: Promise<{ code: string }> }) {
   const { code } = use(params);
-  const { state, modes, error, act } = useDemo(code, 2000);
+  const { state, modes, error, act, presence } = useDemo(code, 2000, "hub");
   const [showScript, setShowScript] = useState(true);
   const [apCount, setApCount] = useState(10);
   const [apEvery, setApEvery] = useState(8);
@@ -49,6 +50,7 @@ export default function Hub({ params }: { params: Promise<{ code: string }> }) {
         </span>
       </div>
       <ModeBanner modes={modes} error={error} />
+      {state && <LiveStrip s={state} presence={presence} />}
       <div style={{ maxWidth: 1180, margin: "24px auto", padding: "0 20px", width: "100%" }}>
         <div style={{ display: "flex", alignItems: "end", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
           <div>

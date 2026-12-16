@@ -3,17 +3,20 @@ import { use, useEffect, useState } from "react";
 import { useDemo, shrinkPhoto } from "@/lib/client";
 import type { Candidate } from "@/lib/types";
 import { Loading, ModeBanner, Toasts, ScriptDrawer } from "@/components/ui";
+import { LiveStrip } from "@/components/Live";
+import { ago } from "@/lib/client";
+import type { DemoState } from "@/lib/types";
 
 const ASSESSOR = "Angela Moore (certified assessor)";
 
 export default function Centre({ params }: { params: Promise<{ code: string }> }) {
   const { code } = use(params);
-  const { state, modes, error, act } = useDemo(code);
+  const { state, modes, error, act, presence } = useDemo(code, 1000, "centre");
   const [cid, setCid] = useState<string | null>(null);
-  const [mode, setMode] = useState<"kiosk" | "assessor">("kiosk");
+  const [mode, setMode] = useState<"kiosk" | "assessor" | "interviews">("kiosk");
   if (!state) return <Loading />;
   const c = state.candidates.find((x) => x.id === cid);
-  const today = state.candidates.filter((x) => x.booking && !x.sample);
+  const today = state.candidates.filter((x) => x.booking && !x.sample && !/video/i.test(x.booking.centre));
   return (
     <div className="tab">
       <div className="hdr">
@@ -27,12 +30,18 @@ export default function Centre({ params }: { params: Promise<{ code: string }> }
           <button className={mode === "assessor" ? "y" : ""} onClick={() => setMode("assessor")}>
             Assessor
           </button>
+          <button className={mode === "interviews" ? "y" : ""} onClick={() => setMode("interviews")}>
+            Interviews
+          </button>
         </div>
       </div>
       <ModeBanner modes={modes} error={error} />
+      <LiveStrip s={state} presence={presence} compact />
       <Toasts s={state} match={(e) => / booked /.test(e.text)} />
-      <ScriptDrawer s={state} device="iPad" />
-      {mode === "kiosk" ? (
+      <ScriptDrawer s={state} device="iPad" page="centre" />
+      {mode === "interviews" ? (
+        <Interviews s={state} code={code} />
+      ) : mode === "kiosk" ? (
         <Kiosk
           act={act}
           done={(id) => {
@@ -189,6 +198,50 @@ function Assessor({ c, title, act, back }: { c: Candidate; title: string; act: R
       </div>
       {err && <div className="err">{err}</div>}
       <p className="note">The assessor records what they observed. Recorem's reviewer makes the decision.</p>
+    </div>
+  );
+}
+
+/** Video interviews booked for today: the expert joins from here (iPad), with the Recorem AI co-pilot. */
+function Interviews({ s, code }: { s: DemoState; code: string }) {
+  const vids = s.candidates.filter((c) => c.booking && /video/i.test(c.booking.centre));
+  const live = vids.filter((c) => !c.sample);
+  const past = vids.filter((c) => c.sample).slice(0, 6);
+  const row = (c: (typeof vids)[number]) => {
+    const job = s.jobs.find((j) => j.id === c.jobId);
+    const ai = c.video?.mode === "ai" || /AI video/i.test(c.booking!.centre);
+    const done = !!c.practical?.submittedAt;
+    const waiting = !!c.video?.candidateJoinedAt && !c.video?.interviewerJoinedAt && !done;
+    return (
+      <div key={c.id} className="item">
+        <div>
+          <b>{c.name}</b> {c.sample && <span className="chip">sample</span>}
+          <div className="note">
+            {job?.title} · {ai ? "AI interview with Ava" : "Expert interview"} · {c.booking!.slot}
+            {c.coding ? ` · code ${c.coding.passed}/${c.coding.total} tests` : ""}
+          </div>
+          {waiting && <span className="live" style={{ marginTop: 4 }}>Candidate is waiting in the room</span>}
+          {c.video?.ai?.status === "live" && <span className="live" style={{ marginTop: 4 }}>Ava is interviewing now</span>}
+          {done && <div className="note">Finished {ago(c.practical!.submittedAt)}</div>}
+        </div>
+        {c.sample && !done ? (
+          <span className="chip">Booked</span>
+        ) : (
+          <a className={`btn ${done ? "" : "pri"}`} href={`/s/${code}/video/${c.id}?as=interviewer`}>
+            {done ? "Open" : ai ? "Watch Ava" : "Join as interviewer"}
+          </a>
+        )}
+      </div>
+    );
+  };
+  return (
+    <div className="kiosk">
+      <h1>Today's video interviews</h1>
+      <p className="note">Priya Nair, senior engineer. Join from here; the Recorem AI co-pilot suggests follow-ups and tracks coverage. It never judges the candidate.</p>
+      {live.map(row)}
+      {!live.length && <div className="empty">No live video interviews booked yet. They appear here as soon as a candidate books one.</div>}
+      {past.length > 0 && <h2 style={{ marginTop: 20 }}>Earlier this week (samples)</h2>}
+      {past.map(row)}
     </div>
   );
 }

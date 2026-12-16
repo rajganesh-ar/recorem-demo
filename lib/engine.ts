@@ -1,6 +1,6 @@
 import "server-only";
 import { after } from "next/server";
-import type { Candidate, DemoState, Job, ProctorEnv, ProctorKind, ProctorPhase, ProctorRun, Step, VideoRun } from "./types";
+import type { AssistPart, Candidate, DemoState, Job, Location, StepType, ProctorEnv, ProctorKind, ProctorPhase, ProctorRun, Step, VideoRun } from "./types";
 import { roomName } from "./video";
 import { KINDS, PHASE_LABEL, PK } from "./integrity";
 import { getState, mutate } from "./store";
@@ -222,11 +222,13 @@ async function finishAiVideo(code: string, candidateId: string) {
 /* -------------------------------------------------------------- actions */
 
 export type Action =
-  | { type: "job.update"; jobId: string; patch: Partial<Pick<Job, "steps" | "location" | "autoCall" | "title" | "pay" | "employer" | "jd">> }
+  | { type: "job.update"; jobId: string; patch: Partial<Pick<Job, "steps" | "location" | "autoCall" | "title" | "pay" | "employer" | "jd" | "blueprint" | "assessment">>; edit?: string }
+  | { type: "job.assistClear"; jobId: string; part: AssistPart }
+  | { type: "job.append"; jobId: string; competencies?: { name: string; question: string; lookFor: string }[]; questions?: { prompt: string; options: string[]; answerIndex: number; competency: string; why: string }[]; checklist?: string[] }
   | { type: "job.addStep"; jobId: string; stepType: Step["type"] }
   | { type: "job.publish"; jobId: string; actor?: string }
   | { type: "job.unpublish"; jobId: string }
-  | { type: "job.new"; jd: string }
+  | { type: "job.new"; jd: string; manual?: { title: string; employer: string; location: Location; pay: string } }
   | { type: "apply"; jobId: string; name: string; phone: string; language: "en" | "es"; consent: boolean; training?: boolean }
   | { type: "call.start"; candidateId: string; actor?: string }
   | { type: "call.end"; candidateId: string }
@@ -276,6 +278,39 @@ export async function act(code: string, a: Action): Promise<{ ok: true; candidat
         const j = findJ(s, a.jobId);
         Object.assign(j, a.patch);
         if (a.patch.location) audit(s, "Employer", `Location set to ${a.patch.location}; rules pack updated`, { jobId: j.id });
+        if (a.edit) {
+          j.editedAt = Date.now();
+          j.editedBy = "Dana Ruiz";
+          audit(s, "Employer", `Dana Ruiz ${a.edit} for ${j.title}${j.status === "published" ? " (applies to new applicants)" : ""}`, { jobId: j.id });
+        }
+      });
+      return { ok: true };
+    case "job.append":
+      await mutate(code, (s) => {
+        const j = findJ(s, a.jobId);
+        const what: string[] = [];
+        if (a.competencies?.length && j.blueprint) {
+          j.blueprint.competencies.push(...a.competencies.map((x) => ({ id: sid("c"), ...x })));
+          what.push(`${a.competencies.length} interview question${a.competencies.length > 1 ? "s" : ""}`);
+        }
+        if (a.questions?.length && j.assessment) {
+          j.assessment.questions.push(...a.questions.map((x) => ({ id: sid("q"), ...x })));
+          what.push(`${a.questions.length} skills question${a.questions.length > 1 ? "s" : ""}`);
+        }
+        if (a.checklist?.length && j.assessment) {
+          j.assessment.practical.checklist.push(...a.checklist);
+          what.push(`${a.checklist.length} practical checklist item${a.checklist.length > 1 ? "s" : ""}`);
+        }
+        if (!what.length) return;
+        j.editedAt = Date.now();
+        j.editedBy = "Dana Ruiz";
+        audit(s, "Employer", `Dana Ruiz added ${what.join(" and ")} suggested by Recorem AI to ${j.title}`, { jobId: j.id });
+      });
+      return { ok: true };
+    case "job.assistClear":
+      await mutate(code, (s) => {
+        const j = findJ(s, a.jobId);
+        if (j.assist) delete j.assist[a.part];
       });
       return { ok: true };
     case "job.addStep":
@@ -293,7 +328,10 @@ export async function act(code: string, a: Action): Promise<{ ok: true; candidat
         const j = findJ(s, a.jobId);
         const b = blocking(runChecks(j, j.steps));
         if (b.length) throw new Error(`Fix ${b.length} blocking issue(s) first`);
-        if (!j.assessment || !j.blueprint) throw new Error("Generate the interview and assessment first");
+        if (!j.assessment || !j.blueprint) throw new Error("Add the interview and skills check first (by hand or with Recorem AI)");
+        if (j.steps.some((x) => x.type === "ai_call") && !j.blueprint.competencies.some((c) => c.question.trim())) throw new Error("Add at least one phone interview question first");
+        if (j.steps.some((x) => x.type === "assessment") && !j.assessment.questions.length && !j.assessment.coding) throw new Error("Add at least one skills-check question first");
+        if (!j.title.trim() || j.title === "New job") throw new Error("Give the job a title first");
         j.status = "published";
         j.publishedAt = Date.now();
         audit(s, a.actor ?? "Employer", `Published ${j.title} at ${j.employer}. Candidates can apply on the jobs page.`, { jobId: j.id });
@@ -307,7 +345,15 @@ export async function act(code: string, a: Action): Promise<{ ok: true; candidat
     case "job.new": {
       const id = sid("job");
       await mutate(code, (s) => {
-        s.jobs.unshift({ id, slug: "custom", title: "New job", employer: "", location: "Dallas, TX", pay: "", jd: a.jd, status: "draft", generatedBy: null, generatedAt: null, steps: [], blueprint: null, assessment: null, autoCall: true, publishedAt: null });
+        const m = a.manual;
+        s.jobs.unshift({
+          id, slug: "custom", title: m?.title.trim() || "New job", employer: m?.employer.trim() ?? "", location: m?.location ?? "Dallas, TX", pay: m?.pay.trim() ?? "", jd: a.jd, status: "draft", generatedBy: null, generatedAt: null,
+          steps: m ? (["consent", "ai_call", "assessment", "human_review", "offer"] as StepType[]).map(mkStep) : [],
+          blueprint: m ? { persona: "Ava", languages: ["en"], minutes: 7, competencies: [] } : null,
+          assessment: m ? { intro: "A few short work scenarios. There's no time pressure; pick the best answer.", minutes: 8, questions: [], practical: { title: "Hands-on check", where: "Partner test centre", checklist: [] }, accommodationNote: "Need more time, a reader or another format? Ask, and it won't count against you." } : null,
+          autoCall: true, publishedAt: null, editedAt: m ? Date.now() : null, editedBy: m ? "Dana Ruiz" : null,
+        });
+        if (m) audit(s, "Employer", `Dana Ruiz created “${m.title || "New job"}” by hand, with a starter workflow`, { jobId: id });
       });
       return { ok: true, jobId: id };
     }

@@ -111,7 +111,7 @@ export function ScoreList({ s }: { s: CallScore }) {
         <div className="score" key={x.competencyId}>
           <span style={{ fontSize: 13 }}>{x.name}</span>
           <Pips n={x.score} />
-          {x.evidence && <span className="ev">“{x.evidence}”</span>}
+          {x.evidence ? <span className="ev">“{x.evidence}”</span> : x.note ? <span className="ev note">{x.note}</span> : null}
         </div>
       ))}
     </div>
@@ -254,11 +254,11 @@ export function Coverage({ c, names }: { c: Candidate; names: string[] }) {
 
 /* ------------------------------------------------ presenter script drawer */
 
-export function ScriptDrawer({ s, device }: { s: DemoState; device: string }) {
+export function ScriptDrawer({ s, device, page }: { s: DemoState; device: string; page?: string }) {
   const [open, setOpen] = useState(false);
   const [done, setDone] = useState<Record<number, boolean>>({});
   const sc = scenarioById(s.scenario);
-  const mine = sc.script.map((x, i) => ({ ...x, i })).filter((x) => device === "Presenter" || x.device === device || x.device === "Any");
+  const mine = sc.script.map((x, i) => ({ ...x, i })).filter((x) => device === "Presenter" || x.device === "Any" || (x.page ? x.page === page : x.device === device));
   useEffect(() => setDone({}), [s.scenario]);
   return (
     <>

@@ -2,22 +2,26 @@
 import { use, useEffect, useState } from "react";
 import { useDemo, ago } from "@/lib/client";
 import type { Candidate, DemoState } from "@/lib/types";
+import { LiveStrip } from "@/components/Live";
 import { CallTimer, Coverage, Feed, Loading, QR, Toasts, ScriptDrawer, Transcript } from "@/components/ui";
 
 /** Big-screen view for the client: where the story is, what is happening live. */
 export default function Present({ params }: { params: Promise<{ code: string }> }) {
   const { code } = use(params);
-  const { state, modes } = useDemo(code);
+  const { state, modes, presence } = useDemo(code, 1000, "present");
   const [origin, setOrigin] = useState("");
   useEffect(() => setOrigin(location.origin), []);
   if (!state) return <Loading />;
+  // follow the newest real (not simulated) candidate; fall back to any live one
   const live = state.candidates.filter((c) => !c.sample);
-  const c = live[0];
+  const c = live.find((x) => !x.auto) ?? live[0];
   const job = c ? state.jobs.find((j) => j.id === c.jobId) : state.jobs.find((j) => j.status === "draft") ?? state.jobs[0];
   const steps = story(state, c);
   const lastDone = steps.map((x) => x.done).lastIndexOf(true);
   const nowIdx = steps.findIndex((x, i) => !x.done && i > lastDone);
   const onCall = c && ["dialling", "in-progress", "processing"].includes(c.call.status);
+  const onVideo = !!c?.video?.transcript?.length && !c.practical?.submittedAt;
+  const vlines = c?.video?.transcript ?? [];
   return (
     <div className="app" style={{ background: "var(--bg)" }}>
       <div className="hdr" style={{ height: 56 }}>
@@ -35,7 +39,8 @@ export default function Present({ params }: { params: Promise<{ code: string }> 
           </span>
         )}
       </div>
-      <div style={{ flex: 1, display: "grid", gridTemplateColumns: "minmax(320px,0.9fr) minmax(0,1.4fr) minmax(280px,0.8fr)", gap: 18, padding: 18, minHeight: 0 }}>
+      <LiveStrip s={state} presence={presence} />
+      <div className="presgrid">
         <div className="scroll">
           <div className="lbl" style={{ fontSize: 13 }}>THE JOURNEY</div>
           <ol className="steps6">
@@ -61,12 +66,20 @@ export default function Present({ params }: { params: Promise<{ code: string }> 
                 </div>
                 <span style={{ marginLeft: "auto", fontSize: 22 }}>
                   {onCall && <span className="live" style={{ fontSize: 15, marginRight: 12 }}>LIVE CALL</span>}
+                  {onVideo && <span className="live" style={{ fontSize: 15, marginRight: 12 }}>LIVE VIDEO INTERVIEW</span>}
                   <CallTimer c={c} />
                 </span>
               </div>
               <div style={{ display: "flex", gap: 16, flex: 1, minHeight: 0, marginTop: 14 }}>
                 <div style={{ flex: 1, display: "flex", flexDirection: "column", minHeight: 0, fontSize: 15 }}>
-                  <Transcript lines={c.call.transcript} live={onCall} lang={c.language} />
+                  {onVideo ? (
+                    <>
+                      <div className="lbl">VIDEO INTERVIEW · {c.video?.mode === "ai" ? "AVA, RECOREM'S AI INTERVIEWER" : "EXPERT INTERVIEWER WITH RECOREM AI CO-PILOT"}</div>
+                      <Transcript lines={vlines} live lang={c.language} />
+                    </>
+                  ) : (
+                    <Transcript lines={c.call.transcript} live={onCall} lang={c.language} />
+                  )}
                 </div>
                 <div style={{ width: 250, flex: "none" }}>
                   {job?.blueprint && <Coverage c={c} names={job.blueprint.competencies.map((k) => k.name)} />}
@@ -80,6 +93,18 @@ export default function Present({ params }: { params: Promise<{ code: string }> 
                     <div className="stat" style={{ marginTop: 10 }}>
                       <b>{c.assessment.correct}/{job?.assessment?.questions.length}</b>
                       <span>Skills check{c.coding ? ` · code ${c.coding.passed}/${c.coding.total} tests` : ""}</span>
+                    </div>
+                  )}
+                  {c.secure?.pairedAt && (
+                    <div className="stat" style={{ marginTop: 10 }}>
+                      <b><i className="ti ti-lock" /> {c.secure.exitedAt ? "Left" : "Locked"}</b>
+                      <span>Recorem Secure on {c.secure.device?.host ?? "their PC"}{c.secure.closed.length ? ` · closed ${c.secure.closed.length} app${c.secure.closed.length > 1 ? "s" : ""} first` : ""}</span>
+                    </div>
+                  )}
+                  {c.video?.ai?.score && (
+                    <div className="stat" style={{ marginTop: 10 }}>
+                      <b>{c.video.ai.score.overall}</b>
+                      <span>Video interview with Ava · human decides</span>
                     </div>
                   )}
                 </div>
@@ -102,13 +127,25 @@ export default function Present({ params }: { params: Promise<{ code: string }> 
         </div>
       </div>
       <Toasts s={state} match={(e) => !e.text.startsWith("Simulated")} />
-      <ScriptDrawer s={state} device="Presenter" />
+      <ScriptDrawer s={state} device="Presenter" page="present" />
     </div>
   );
 }
 
 function story(s: DemoState, c?: Candidate) {
   const published = s.jobs.some((j) => j.status === "published" && j.generatedBy !== "seed");
+  const job = c ? s.jobs.find((j) => j.id === c.jobId) : undefined;
+  if (job?.slug === "engineer") {
+    return [
+      { t: "Candidate applies and consents", d: "One-minute form on the phone. The consent box starts unticked.", device: "Mobile", icon: "ti-device-mobile", done: !!c },
+      { t: "Ava calls within seconds", d: "AI and recording disclosed. System design and debugging, scored on a rubric.", device: "Mobile · phone call", icon: "ti-phone-call", done: c?.call.status === "done" },
+      { t: "PC locked with Recorem Secure", d: "Interview-help, remote and screen-share apps closed first; windows hidden from screen capture flagged.", device: "Laptop 2 · candidate", icon: "ti-lock", done: !!c?.secure?.pairedAt || !!c?.assessment.submittedAt },
+      { t: "Skills check and coding task", d: "Real tests in the browser. Camera and lockdown signals go to the reviewer as context.", device: "Laptop 2 · candidate", icon: "ti-code", done: !!c?.coding?.submittedAt },
+      { t: "Video interview", d: "Explain your own code. Same-person check. Expert with Recorem AI co-pilot, or Ava.", device: "iPad · interviewer", icon: "ti-video", done: !!c?.practical?.submittedAt },
+      { t: "A human decides", d: "All evidence side by side. Signals, not verdicts. AI never rejects.", device: "Laptop 1 · Reviewer", icon: "ti-user-check", done: !!c?.decision },
+      { t: "Verified record and offer", d: "The candidate owns a portable record; the employer sends the offer.", device: "Mobile + Laptop 1", icon: "ti-rosette-discount-check", done: !!c?.offerAt },
+    ];
+  }
   return [
     { t: "Recorem AI drafts the job", d: "Workflow, phone interview and skills check from a pasted job description. Red lines block unsafe steps.", device: "Laptop 1 · Employer", icon: "ti-device-laptop", done: published },
     { t: "Candidate applies and consents", d: "One-minute form on the phone. The consent box starts unticked.", device: "Mobile", icon: "ti-device-mobile", done: !!c },

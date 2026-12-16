@@ -2,6 +2,8 @@ import type { Candidate, DemoState } from "./types";
 import { mockScript, seedJob, STEPS, mkStep } from "./seed";
 import { audit, emptyCall, newCandidate } from "./state";
 import { FIRST, FIRST_ES, LAST } from "./scenarios";
+import { proctor, videoRun } from "./samples";
+import type { ProctorKind } from "./types";
 
 const NEVER = Number.MAX_SAFE_INTEGER;
 
@@ -63,6 +65,7 @@ export function applyScenario(s: DemoState, id: string) {
     s.autopilot = { jobIds: ["job-cna"], remaining: 1, every: 1000, nextAt: now + 10_000, mockAI: false, n: 0 };
     audit(s, "System", "Scenario: solo presenter. A simulated candidate will apply to the CNA job in about 10 seconds.");
   }
+  if (id === "secure-tech") audit(s, "System", "Scenario: tech hire with lockdown, video interview and co-pilot.");
   if (["bilingual", "trades", "tech", "full"].includes(id)) audit(s, "System", `Scenario: ${id === "full" ? "full journey" : id}.`);
 }
 
@@ -122,6 +125,11 @@ function advance(s: DemoState, c: Candidate, now: number): boolean {
       const fail = n % 4 === 1 ? 1 : 0;
       c.coding = { code: "// simulated submission", passed: a.coding.tests.length - fail, total: a.coding.tests.length, runs: 2 + (n % 3), submittedAt: now, results: a.coding.tests.map((t, i) => ({ name: t.name, ok: i >= fail, got: i >= fail ? JSON.stringify(t.expect) : "{}" })) };
     }
+    // integrity checks: most simulated candidates are clean; every fifth has a signal (context for the reviewer, never a penalty)
+    const sig: Partial<Record<ProctorKind, number>> = n % 5 === 2 ? { tab: 2 } : n % 5 === 4 ? { multi_face: 1 } : {};
+    c.proctor = proctor(now - 300_000, a.coding ? ["skills", "coding"] : ["skills"], sig);
+    c.proctor.events = c.proctor.events.map((e, i) => ({ ...e, at: now - 60_000 + i * 15_000 }));
+    if (Object.keys(sig).length) audit(s, "Integrity", `${c.name} (simulated): ${Object.entries(sig).map(([k, v]) => `${k.replace("_", " ")} ×${v}`).join(", ")}. Signal for the reviewer, not a penalty.`, { candidateId: c.id });
     audit(s, "Recorem", `${c.name} (simulated) finished the skills check: ${c.assessment.correct}/${a.questions.length}`, { candidateId: c.id });
     c.auto!.nextAt = now + 6000;
     return true;
@@ -130,13 +138,22 @@ function advance(s: DemoState, c: Candidate, now: number): boolean {
   // 3) booking
   if (c.assessment.submittedAt && hands && !c.booking) {
     const expert = !job.steps.some((x) => x.type === "practical_centre");
-    c.booking = { centre: expert ? "Video call with a senior engineer" : job.slug === "electrician" ? "DFW Trades Academy, Dallas" : "Recorem Partner Centre, Dallas (Medical District)", slot: "Today, in 15 minutes", code: `S${String(100000 + n).slice(-5)}`, checkedInAt: null, idPhoto: null };
+    c.booking = { centre: expert ? "AI video interview with Ava (start now)" : job.slug === "electrician" ? "DFW Trades Academy, Dallas" : "Recorem Partner Centre, Dallas (Medical District)", slot: "Today, in 15 minutes", code: `S${String(100000 + n).slice(-5)}`, checkedInAt: null, idPhoto: null };
     c.stage = "booked";
     audit(s, "Candidate", `${c.name} (simulated) booked ${c.booking.slot} at ${c.booking.centre}`, { candidateId: c.id });
     c.auto!.nextAt = now + 8000;
     return true;
   }
   // 4) check-in and practical
+  if (c.booking && !c.practical?.submittedAt && a && /AI video/i.test(c.booking.centre) && job.slug === "engineer") {
+    c.video = videoRun("engineer", c, "ai", now - 15 * 60_000, 70 + ((n * 7) % 20));
+    const sc = c.video.ai!.score!;
+    c.practical = { items: [], notes: `AI video interview with Ava: ${sc.overall}/100. ${sc.summary}`, photo: null, assessor: "Ava (AI interviewer) · scored by Recorem AI", passed: null, submittedAt: now };
+    c.stage = "practical_done";
+    audit(s, "Recorem Video", `Ava finished the video interview with ${c.name} (simulated): ${sc.overall}/100. A person decides.`, { candidateId: c.id });
+    c.auto!.nextAt = NEVER;
+    return true;
+  }
   if (c.booking && !c.practical?.submittedAt && a) {
     c.booking.checkedInAt = now - 600_000;
     const items = a.practical.checklist.map((label, i) => ({ label, ok: !(n % 5 === 2 && i === 3) }));
