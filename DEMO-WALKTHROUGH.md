@@ -80,7 +80,7 @@ Use the strip to show the client that the devices are talking to each other.
 | 1:30 | Mobile | **Backend Engineer** → name, number → tick consent → **Apply**. | "No CV. One minute. Consent comes first, and the box starts unticked." |
 | 2:30 | Mobile | Answer Ava's call. If real calls are off, the call runs as a simulation on screen. | "Ava says she's an AI and that the call is recorded. She asks about systems the candidate built, the hardest bug, rate limiting, and reviewing AI-written code." |
 | 3:00 | Laptop 1 (Employer) | **Live calls**: the transcript and the coverage list fill in as they talk. | "Every score is backed by a quote from the candidate. Recorem AI scores; a person decides." |
-| 6:00 | Laptop 2 (candidate) | Open the candidate link → **Continue as [name]** → on "Before you start", click **Get a code for the desktop app**. Open Recorem Secure, type the code, click **Continue**. | "For high-stakes steps we lock the PC. The candidate sees exactly what we check." |
+| 6:00 | Laptop 2 (candidate) | Open the candidate link → type the last 4 digits of the phone number → **Continue** → on "Before you start", click **Get a code for the desktop app**. Open Recorem Secure, type the code, click **Continue**. | "For high-stakes steps we lock the PC. The candidate sees exactly what we check." |
 | 7:00 | Laptop 2 | The app lists apps to close (interview-help, AI, remote control, screen sharing, messaging). Click **Close them for me**, then **Lock this PC and start**. | "Tools like Parakeet or Cluely hide from screen sharing. The app finds windows that hide from capture, so a renamed tool is still caught if it hides." |
 | 8:00 | Laptop 2 | Tick consent for the camera checks. Take the skills check, then fix `paginate()` and run the tests. Try **Alt+Tab** (nothing happens). Open Task Manager (Ctrl+Shift+Esc) and start WhatsApp: the test pauses until it's closed. | "Real code and real tests. Blocked keys and apps opened mid-test are recorded as signals, not penalties." |
 | 10:00 | Laptop 1 (Review tab) | The candidate is at the top of the queue with a **live** chip, and a red dot when a new signal arrives. Open **Integrity signals**: the PC name, apps closed first, blocked keys. | "Signals, not verdicts. Nobody is rejected by a machine. The reviewer can ask the candidate about anything here." |
@@ -120,14 +120,14 @@ You need the client's phone and Laptop 1. Do the one-time incoming-call setup fi
 |---|---|
 | Employer console → **Interview and assessment**. Show the six questions. | "This is your ESP32 role. Every candidate gets the same six questions, and you can change any of them." |
 | **Live calls** → open **Alex Moreno**, then **Jamie Ford**. | "These two are made up, to show a strong interview next to one that needs a closer look." |
-| The client scans the Mobile code, taps the job, keeps **I'll phone Ava**, enters their name and number, and ticks consent. | "Play the candidate yourself. Nobody is recorded without agreeing first." |
+| The client scans the Mobile code, taps the job, enters their name and number, and ticks consent. | "Play the candidate yourself. Nobody is recorded without agreeing first." |
 | They check the role and company, tick the box, and the number appears. | "They confirm what they're calling about before they get the number." |
 | They phone and say: "the ESP32 engineer job at Mint Parkway". | "If the role or company is wrong, she doesn't start." |
 | **Live calls**: follow the call. Then show the score and the quotes. | "Each score is backed by the caller's own words. Recorem AI recommends; it never rejects anyone." |
 | The client does the three-question skills check on their phone. | "Three real situations: a bouncing button, telling boards apart, and a board that goes quiet." |
 | Review console: open the client's record. | "A named person decides, and pay is discussed at the final interview." |
 
-**If the call doesn't work:** on the phone, tap **Start over**, choose **Ava calls me** and apply again. With real calls off, a simulated ESP32 call plays on screen. Say that it's simulated.
+**If the call doesn't work:** session page → **Incoming calls** → **Turn off**. On the phone, tap **Start over** and apply again: a simulated ESP32 call plays on screen. Say that it's simulated, and that its score is for the scripted answers, not the person's own.
 
 **Be careful with two things:**
 

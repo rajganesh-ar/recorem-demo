@@ -44,7 +44,7 @@ Upgrading Twilio later removes step 2 and the country limit.
 Use this when outgoing calls aren't available. Do item 9b first.
 
 1. Publish the job, then turn on **Incoming calls** on the session page.
-2. The client scans the candidate QR code, picks the job, chooses **I'll phone Ava**, types their number and ticks consent.
+2. The client scans the candidate QR code, picks the job, types their number and ticks consent.
 3. They check the role and company, tick the box, and the number appears.
 4. They phone from the same phone and tell Ava the role and company. If both match, the interview starts.
 

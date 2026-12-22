@@ -7,7 +7,7 @@ import { PhoneNotify } from "@/components/Live";
 import { runTests } from "@/lib/runTests";
 import { Proctored } from "@/components/Integrity";
 import { scenarioById } from "@/lib/scenarios";
-import { callInConfirmed, callInOpen, fmtUs } from "@/lib/callin";
+import { callInConfirmed, callInOpen, fmtUs, realCallsOn } from "@/lib/callin";
 
 const T = {
   en: { consentIn: "I agree to a 7-minute phone interview with Recorem's AI interviewer, Ava. The call is recorded and transcribed. A person reviews every decision, and I can ask for a human at any time.", jobs: "Open jobs", apply: "Apply", name: "Full name", phone: "Mobile number", consent: "I agree that Recorem's AI interviewer, Ava, may call me now for a 7-minute interview. The call is recorded and transcribed. A person reviews every decision, and I can ask for a human at any time.", calling: "Ava from Recorem is calling you now", answer: "Answer your phone. Ava will introduce herself as an AI and ask if it's a good time." },
@@ -59,6 +59,7 @@ export default function CandidatePage({ params }: { params: Promise<{ code: stri
               job={state.jobs.find((j) => j.id === jobId)!}
               back={() => setJobId(null)}
               canPhone={callInOpen(state)}
+              canBeCalled={realCallsOn(state)}
               submit={async (name, phone, language, training, callIn) => {
                 const r = await act({ type: "apply", jobId, name, phone, language, consent: true, training, callIn });
                 if (r.candidateId) {
@@ -86,7 +87,7 @@ export default function CandidatePage({ params }: { params: Promise<{ code: stri
 function JobList({ s, pick, resume }: { s: DemoState; pick: (id: string) => void; resume: (id: string) => void }) {
   const open = s.jobs.filter((j) => j.status === "published");
   const client = scenarioById(s.scenario).client;
-  const mine = s.candidates.filter((c) => !c.sample && !c.auto).slice(0, 4);
+  const mine = s.candidates.filter((c) => !c.sample && !c.auto);
   return (
     <>
       <h1>{client ? `Open jobs at ${client.name}` : "Open jobs near Dallas–Fort Worth"}</h1>
@@ -107,19 +108,34 @@ function JobList({ s, pick, resume }: { s: DemoState; pick: (id: string) => void
         </button>
       ))}
       {!open.length && <div className="empty">No jobs published yet. The employer is drafting one now.</div>}
-      {mine.length > 0 && (
-        <div className="handoff">
-          <b><i className="ti ti-devices" /> Applied on your phone? Continue here</b>
-          <div className="note">Do the skills check, coding task or video interview on a laptop. (Demo shortcut: the real app sends a sign-in link to your phone.)</div>
-          {mine.map((c) => (
-            <button key={c.id} className="btn sm" onClick={() => resume(c.id)}>
-              Continue as {c.name}
-            </button>
-          ))}
-        </div>
-      )}
+      {mine.length > 0 && <Resume mine={mine} resume={resume} />}
       <p className="note" style={{ marginTop: 14 }}>{client ? `Demo prepared for ${client.name}.` : "Demo: the sample employers are fictional."}</p>
     </>
+  );
+}
+
+/** Move to another device. Names aren't listed, so people sharing one link don't see each other. */
+function Resume({ mine, resume }: { mine: Candidate[]; resume: (id: string) => void }) {
+  const [digits, setDigits] = useState("");
+  const [miss, setMiss] = useState(false);
+  return (
+    <form
+      className="handoff"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const hit = mine.find((c) => c.phoneMasked.slice(-4) === digits); // newest first
+        if (hit) resume(hit.id);
+        else setMiss(true);
+      }}
+    >
+      <b><i className="ti ti-devices" /> Applied on another device? Continue here</b>
+      <div className="note">Type the last 4 digits of the phone number you applied with. (Demo shortcut: the real app sends a sign-in link to your phone.)</div>
+      <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
+        <input className="in" style={{ flex: 1 }} value={digits} onChange={(e) => { setDigits(e.target.value.replace(/\D/g, "").slice(0, 4)); setMiss(false); }} inputMode="numeric" autoComplete="off" aria-label="Last 4 digits of your phone number" placeholder="0000" />
+        <button className="btn sm" style={{ margin: 0 }} disabled={digits.length !== 4}>Continue</button>
+      </div>
+      {miss && <div className="note" role="alert" style={{ marginTop: 6 }}>No application with that number here. Check the digits, or choose a job above.</div>}
+    </form>
   );
 }
 
@@ -136,7 +152,7 @@ function fmtPhone(p: string) {
   return "+" + d;
 }
 
-function Apply({ job, back, canPhone, submit }: { job: Job; back: () => void; canPhone: boolean; submit: (name: string, phone: string, lang: "en" | "es", training: boolean, callIn: boolean) => Promise<void> }) {
+function Apply({ job, back, canPhone, canBeCalled, submit }: { job: Job; back: () => void; canPhone: boolean; canBeCalled: boolean; submit: (name: string, phone: string, lang: "en" | "es", training: boolean, callIn: boolean) => Promise<void> }) {
   const bi = job.blueprint?.languages.includes("es");
   const [lang, setLang] = useState<"en" | "es">("en");
   const [name, setName] = useState("");
@@ -153,7 +169,9 @@ function Apply({ job, back, canPhone, submit }: { job: Job; back: () => void; ca
   const mismatch = !typedIntl && cc !== jobIn;
   const [ok, setOk] = useState(false);
   const [way, setWay] = useState<"in" | "out">("in");
-  const callIn = canPhone && way === "in" && job.steps.some((x) => x.type === "ai_call");
+  // While people can phone in, "Ava calls me" is only offered if it would be a real call, never a simulated one.
+  const callIn = canPhone && (way === "in" || !canBeCalled) && job.steps.some((x) => x.type === "ai_call");
+  useEffect(() => setOk(false), [callIn]); // the consent wording differs, so a change clears the tick
   const [train, setTrain] = useState(false);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
@@ -177,7 +195,7 @@ function Apply({ job, back, canPhone, submit }: { job: Job; back: () => void; ca
           </button>
         </div>
       )}
-      {canPhone && job.steps.some((x) => x.type === "ai_call") && (
+      {canPhone && canBeCalled && job.steps.some((x) => x.type === "ai_call") && (
         <>
           <div className="lbl">{lang === "es" ? "Tu entrevista" : "Your interview"}</div>
           <div className="tog" style={{ marginBottom: 12 }}>

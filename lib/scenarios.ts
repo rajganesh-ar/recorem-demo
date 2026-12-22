@@ -105,7 +105,7 @@ export const SCENARIOS: Scenario[] = [
       { device: "Mobile", do: "Backend Engineer → tick consent → apply.", say: "No CV. One minute. Consent comes first." },
       { device: "Mobile", do: "Answer Ava's call (or watch the simulated call if real calls are off).", say: "Ava says she's an AI and that the call is recorded, then asks about systems the candidate built." },
       { device: "Laptop 1", page: "employer", do: "Live calls: the transcript and coverage fill in as they talk.", say: "Every score is backed by a quote from the candidate." },
-      { device: "Laptop 2", do: "Open the candidate link → \"Continue as …\" → Get a code for the desktop app. Open Recorem Secure and type the code. Close the flagged apps, then Lock this PC and start.", say: "For high-stakes steps the PC is locked: interview-help tools, remote control and screen sharing are closed first, with the candidate's agreement." },
+      { device: "Laptop 2", do: "Open the candidate link → type the last 4 digits of the phone number → Continue → Get a code for the desktop app. Open Recorem Secure and type the code. Close the flagged apps, then Lock this PC and start.", say: "For high-stakes steps the PC is locked: interview-help tools, remote control and screen sharing are closed first, with the candidate's agreement." },
       { device: "Laptop 2", do: "Skills check, then fix paginate() and run the tests. Try Alt+Tab, and open WhatsApp from Task Manager: the test pauses.", say: "Real code and real tests. The app can't see a phone, so the video interview checks they understand their own code." },
       { device: "Laptop 1", page: "review", do: "Review console: the candidate is at the top with a pulsing dot when a signal arrives. Open the Integrity signals card.", say: "Signals, not verdicts. Nobody is rejected by a machine." },
       { device: "Laptop 2", do: "Leave secure mode. Book \"Video call with a senior engineer\", take the two identity photos, join the video room.", say: "Same person on the phone, in the test and on video: that's the identity chain." },
@@ -125,7 +125,7 @@ export const SCENARIOS: Scenario[] = [
     devices: "The client's phone and Laptop 1 (plus Laptop 2 for the review)",
     script: [
       { device: "Laptop 1", do: "Session page: Incoming calls turns on when you start this demo. Check it says On.", say: "You don't need an app or a login, just your phone." },
-      { device: "Mobile", do: "The client opens the Mobile link, taps a job, chooses \"I'll phone Ava\", enters their name and number, and ticks consent.", say: "Consent comes first. Nobody is recorded without agreeing." },
+      { device: "Mobile", do: "The client opens the Mobile link, taps a job, enters their name and number, and ticks consent.", say: "Consent comes first. Nobody is recorded without agreeing." },
       { device: "Mobile", do: "The client checks the role and company, ticks the box, and the number appears.", say: "They confirm exactly what they're calling about before they see the number." },
       { device: "Laptop 1", page: "employer", do: "Employer console → the same job → Live calls.", say: "This is what the hiring team sees while you talk." },
       { device: "Mobile", do: "The client phones the number from the same phone, and tells Ava the role and company.", say: "Ava says she's an AI and that the call is recorded. If the role doesn't match, there's no interview." },
@@ -206,7 +206,7 @@ export const SCENARIOS: Scenario[] = [
     script: [
       { device: "Laptop 1", page: "employer", do: "Employer console → Interview and assessment. Show the six questions and what a good answer covers.", say: "This is your ESP32 role. Every candidate gets the same six questions, and you can change any of them." },
       { device: "Laptop 1", page: "employer", do: "Live calls → open Alex Moreno, then Jamie Ford (both marked sample).", say: "These two are made up, to show a strong interview next to one that needs a closer look." },
-      { device: "Mobile", do: "The client scans the Mobile code, taps the job, keeps \"I'll phone Ava\", enters their name and number, and ticks consent.", say: "Play the candidate yourself. Nobody is recorded without agreeing first." },
+      { device: "Mobile", do: "The client scans the Mobile code, taps the job, enters their name and number, and ticks consent.", say: "Play the candidate yourself. Nobody is recorded without agreeing first." },
       { device: "Mobile", do: "They check the role and company, tick the box, and the number appears.", say: "They confirm what they're calling about before they get the number." },
       { device: "Mobile", do: "They phone the number and tell Ava: the ESP32 engineer job at Mint Parkway.", say: "Ava says she's an AI and that the call is recorded. If the role or company is wrong, she doesn't start." },
       { device: "Laptop 1", page: "employer", do: "Live calls: follow the call and the coverage list.", say: "Your team can watch, or read it later." },

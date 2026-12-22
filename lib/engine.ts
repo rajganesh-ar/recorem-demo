@@ -4,7 +4,7 @@ import type { AssistPart, Candidate, DemoState, Job, Location, StepType, Proctor
 import { roomName } from "./video";
 import { KINDS, PHASE_LABEL, PK } from "./integrity";
 import { getState, inboundSessions, mutate } from "./store";
-import { CALL_IN_MINUTES, callInConfirmed, callInOpen } from "./callin";
+import { CALL_IN_MINUTES, callInConfirmed, callInOpen, realCallsOn } from "./callin";
 import { audit, newCandidate } from "./state";
 import { canCallReal, fetchConversation, normalisePhone, placeCall, voiceMode } from "./voice";
 import { mkStep, sid } from "./seed";
@@ -455,6 +455,8 @@ export async function act(code: string, a: Action): Promise<{ ok: true; candidat
           if (!callInOpen(s) || callInProblem(j)) throw new Error("This job isn't taking phone calls right now");
           c.callIn = { title: j.title, employer: j.employer, confirmedAt: null, until: 0 };
         }
+        // While people can phone in, never swap in a simulated interview: its scripted answers would be scored as theirs.
+        else if (callInOpen(s) && j.steps.some((x) => x.type === "ai_call") && !canCallReal(c.phone, realCallsOn(s))) throw new Error("Please refresh this page, then apply again to get the number to phone Ava.");
         cid = c.id;
         s.candidates.unshift(c);
         auto = !a.callIn && j.autoCall && j.steps.some((x) => x.type === "ai_call");
