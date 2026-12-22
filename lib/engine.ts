@@ -159,6 +159,7 @@ export async function tick(code: string): Promise<DemoState | null> {
 
   const toScore: string[] = [];
   s = await mutate(code, (st) => {
+    toScore.length = 0; // this runs again if another device saved first
     let changed = autopilotStep(st, Date.now());
     for (const c of st.candidates) {
       if (c.call.mode === "mock" && c.call.status === "in-progress" && c.call.startedAt) {
@@ -172,7 +173,8 @@ export async function tick(code: string): Promise<DemoState | null> {
         }
       }
       const p = polled[c.call.conversationId ?? ""];
-      if (p && c.call.mode === "real") {
+      // Skip it if another device already recorded the end of this call.
+      if (p && c.call.mode === "real" && [...LIVE_CALL, "processing"].includes(c.call.status)) {
         changed = true;
         c.call.lastPolledAt = Date.now();
         const inbound = c.call.direction === "inbound";
@@ -224,6 +226,7 @@ async function runScoring(code: string, candidateId: string) {
     await mutate(code, (st) => {
       const cc = findC(st, candidateId);
       if (cc.call.conversationId !== c.call.conversationId) return false; // they phoned again while this was being scored
+      if (cc.scoreStatus !== "running") return false; // already scored
       if (cc.call.direction === "inbound" && score.outcome && score.outcome !== "interviewed") {
         // Wrong role, no agreement, or hung up first: nothing is scored and we don't keep their words.
         const why = {

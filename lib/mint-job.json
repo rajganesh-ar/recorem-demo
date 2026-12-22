@@ -1,9 +1,9 @@
 {
-  "title": "Embedded Software Engineer (ESP32/IoT, Entry Level)",
+  "title": "Embedded Software Engineering Intern (ESP32/IoT)",
   "employer": "Mint Parkway",
   "location": "New York City, NY",
   "pay": "Discussed at final interview",
-  "jd": "Embedded Software Engineer, ESP32 and IoT (entry level)\nEmployer: Mint Parkway\nLocation: New York City, NY (Woodside, Queens)\nPay: To be discussed at the final interview\n\nMint Parkway designs, builds and installs LED displays, IoT automation, AI assistants and custom electronics. We need an entry-level embedded software engineer to program ESP32 boards and the desktop software that monitors them.\n\nWhat you will do:\n- Write and upload ESP32 firmware in Arduino C/C++.\n- Read push buttons reliably with INPUT_PULLUP and software debouncing.\n- Send messages between ESP32 boards with ESP-NOW and identify each sender by MAC address.\n- Drive an SSD1306 OLED over I2C and a buzzer through a suitable driver.\n- Send JSON over USB serial to a Python desktop dashboard (PySerial, Tkinter or PySide6).\n- Test faults: lost messages, duplicate messages and disconnected boards.\n\nWhat we look for:\n- Basic C/C++ and Python.\n- Safe 3.3V wiring habits.\n- Clear explanations of your own work.\n- ESP32 experience helps but is not required.\n\nFirst project: a prototype with one master ESP32, three wireless units with panic and reset buttons, an OLED, a buzzer and a computer dashboard.",
+  "jd": "Embedded Software Engineering Internship, ESP32 and IoT\nEmployer: Mint Parkway\nLocation: New York City, NY (Woodside, Queens)\nPay: To be discussed at the final interview\n\nMint Parkway designs, builds and installs LED displays, IoT automation, AI assistants and custom electronics. We're looking for an intern to help program ESP32 boards and the desktop software that monitors them.\n\nWhat you will do:\n- Write and upload ESP32 firmware in Arduino C/C++.\n- Read push buttons reliably with INPUT_PULLUP and software debouncing.\n- Send messages between ESP32 boards with ESP-NOW and identify each sender by MAC address.\n- Drive an SSD1306 OLED over I2C and a buzzer through a suitable driver.\n- Send JSON over USB serial to a Python desktop dashboard (PySerial, Tkinter or PySide6).\n- Test faults: lost messages, duplicate messages and disconnected boards.\n\nWhat we look for:\n- Basic C/C++ and Python.\n- Safe 3.3V wiring habits.\n- Clear explanations of your own work.\n- ESP32 experience helps but is not required.\n\nFirst project: a prototype with one master ESP32, three wireless units with panic and reset buttons, an OLED, a buzzer and a computer dashboard.",
   "steps": [
     {
       "type": "consent",
@@ -67,7 +67,7 @@
       {
         "id": "c2",
         "name": "Motivation",
-        "question": "Why do you want this role?",
+        "question": "Why do you want this internship?",
         "lookFor": "A specific reason linked to embedded electronics, the work at Mint Parkway or what they want to learn."
       },
       {

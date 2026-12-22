@@ -110,19 +110,19 @@ To show bilingual hiring: apply to the Warehouse Associate job in Spanish (**Esp
 
 ---
 
-## 5a. Demo for Mint Parkway: ESP32 engineer phone interview (about 18 minutes, 12 of them on the phone)
+## 5a. Demo for Mint Parkway: ESP32 internship phone interview (about 18 minutes, 12 of them on the phone)
 
 You need the client's phone and Laptop 1. Do the one-time incoming-call setup first (SETUP.md, c1).
 
-**Start it:** session page → Demo library → **Mint Parkway: ESP32 engineer phone interview** → **Start this demo** (passcode). This clears the session, publishes their job and turns on incoming calls for 2 hours.
+**Start it:** session page → Demo library → **Mint Parkway: ESP32 internship phone interview** → **Start this demo** (passcode). This clears the session, publishes their job and turns on incoming calls for 8 hours.
 
 | Do | Say |
 |---|---|
-| Employer console → **Interview and assessment**. Show the 15 questions. | "This is your ESP32 role. Every candidate gets the same 15 questions, and you can change any of them." |
+| Employer console → **Interview and assessment**. Show the 15 questions. | "This is your ESP32 internship. Every candidate gets the same 15 questions, and you can change any of them." |
 | **Live calls** → open **Alex Moreno**, then **Jamie Ford**. | "These two are made up, to show a strong interview next to one that needs a closer look." |
 | The client scans the Mobile code, taps the job, enters their name and number, and ticks consent. | "Play the candidate yourself. Nobody is recorded without agreeing first." |
 | They check the role and company, tick the box, and the number appears. | "They confirm what they're calling about before they get the number." |
-| They phone and say: "the ESP32 engineer job at Mint Parkway". | "If the role or company is wrong, she doesn't start." |
+| They phone and say: "the ESP32 internship at Mint Parkway". | "If the role or company is wrong, she doesn't start." |
 | **Live calls**: follow the call. Then show the score and the quotes. | "Each score is backed by the caller's own words. Recorem AI recommends; it never rejects anyone." |
 | The client does the three-question skills check on their phone. | "Three real situations: a bouncing button, telling boards apart, and a board that goes quiet." |
 | Review console: open the client's record. | "A named person decides, and pay is discussed at the final interview." |

@@ -4,7 +4,7 @@ import { QR, ModeBanner } from "@/components/ui";
 import { useDemo } from "@/lib/client";
 import { LiveStrip } from "@/components/Live";
 import { SCENARIOS, scenarioById } from "@/lib/scenarios";
-import { fmtUs } from "@/lib/callin";
+import { CALL_IN_HOURS, fmtUs } from "@/lib/callin";
 
 const DEVICES = [
   { path: "employer", icon: "ti-device-laptop", name: "Laptop 1 · Employer", text: "Draft jobs with Recorem AI, design the workflow, watch live calls, send offers." },
@@ -47,7 +47,7 @@ export default function Hub({ params }: { params: Promise<{ code: string }> }) {
     if (!passcode) return;
     const r = await fetch(`/api/s/${code}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ passcode, inbound: { on } }) });
     const j = await r.json().catch(() => ({}));
-    setMsg(r.ok ? (on ? "Incoming calls on for 2 hours." : "Incoming calls off.") : j.error ?? "Failed.");
+    setMsg(r.ok ? (on ? `Incoming calls on for ${CALL_IN_HOURS} hours.` : "Incoming calls off.") : j.error ?? "Failed.");
     setInPath(r.ok && on ? j.path : "");
   };
   const cur = scenarioById(state?.scenario ?? "full");
@@ -155,7 +155,7 @@ export default function Hub({ params }: { params: Promise<{ code: string }> }) {
                   Candidates open the Mobile page, choose a role, confirm the role and company, then phone <b className="mono" style={{ color: "var(--ink)", fontSize: 15 }}>{fmtUs(inb.number) ?? "your ElevenLabs number"}</b>. Watch it in the Employer console under Live calls.
                 </>
               ) : (
-                "Candidates confirm the role and company on the Mobile page before they see the number. Ava checks both on the call before she starts. Anyone who hasn't confirmed is asked to do that first. Turns off by itself after 2 hours."
+                `Candidates confirm the role and company on the Mobile page before they see the number. Ava checks both on the call before she starts. Anyone who hasn't confirmed is asked to do that first. Turns off by itself after ${CALL_IN_HOURS} hours.`
               )}
             </div>
             {inPath && (

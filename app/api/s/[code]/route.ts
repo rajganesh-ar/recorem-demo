@@ -7,6 +7,7 @@ import { callInNumber, inboundKey, voiceMode } from "@/lib/voice";
 import { modes } from "@/lib/modes";
 import { markSeen, presence } from "@/lib/presence";
 import { scenarioById } from "@/lib/scenarios";
+import { CALL_IN_HOURS } from "@/lib/callin";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -23,12 +24,12 @@ export async function GET(req: Request, { params }: { params: Promise<{ code: st
   }
 }
 
-/** Take incoming calls for 2 hours. Returns the number and the address the voice service needs (first time only). */
+/** Take incoming calls for CALL_IN_HOURS. Returns the number and the address the voice service needs (first time only). */
 async function callsOn(code: string) {
   const number = await callInNumber();
   await mutate(code, (st) => {
-    st.inbound = { at: Date.now(), until: Date.now() + 2 * 60 * 60 * 1000, number };
-    audit(st, "Presenter", "Incoming calls on (2 hours): candidates confirm the role and company, then phone Ava");
+    st.inbound = { at: Date.now(), until: Date.now() + CALL_IN_HOURS * 60 * 60 * 1000, number };
+    audit(st, "Presenter", `Incoming calls on (${CALL_IN_HOURS} hours): candidates confirm the role and company, then phone Ava`);
   });
   return { number, path: `/api/webhooks/elevenlabs/inbound?k=${inboundKey()}` };
 }
@@ -45,9 +46,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ code: s
 }
 
 /**
- * Presenter switches, 2 hours each. Both need DEMO_PASSCODE.
- * - realCalls: real calls for every consenting applicant in this session.
- * - inbound: candidates can confirm a role and company on their page, then phone Ava for that interview.
+ * Presenter switches. Both need DEMO_PASSCODE.
+ * - realCalls (2 hours): real calls for every consenting applicant in this session.
+ * - inbound (CALL_IN_HOURS): candidates can confirm a role and company on their page, then phone Ava for that interview.
  */
 export async function PATCH(req: Request, { params }: { params: Promise<{ code: string }> }) {
   const { code } = await params;

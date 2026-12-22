@@ -3,6 +3,7 @@ import type { Candidate, DemoState, Job } from "./types";
 /** Shared by the pages and the server: the rules for candidates who phone Ava. */
 
 export const CALL_IN_MINUTES = 30; // how long a confirmation lasts
+export const CALL_IN_HOURS = 8; // how long incoming calls stay on
 
 export const callInOpen = (s: DemoState) => (s.inbound?.until ?? 0) > Date.now();
 
