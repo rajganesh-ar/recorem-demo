@@ -4,6 +4,8 @@ import { useDemo, ago } from "@/lib/client";
 import type { AiSuggestion, Assessment, Blueprint, Candidate, DemoState, Job, Location, StepType } from "@/lib/types";
 import { applyFix, blocking, funnel, LOCATIONS, runChecks } from "@/lib/rules";
 import { STEP_LIBRARY, mkStep, sid } from "@/lib/seed";
+import { scenarioById } from "@/lib/scenarios";
+import { callInOpen } from "@/lib/callin";
 import { Builder } from "@/components/Builder";
 import { AssistButtons, AssistPanel } from "@/components/AiAssist";
 import { CallTimer, Coverage, Feed, Header, Loading, ModeBanner, REC, ScoreList, StageChip, Toasts, ScriptDrawer, Transcript, useNow } from "@/components/ui";
@@ -22,6 +24,7 @@ export default function Employer({ params }: { params: Promise<{ code: string }>
 
   if (!state) return <Loading />;
   const job = state.jobs.find((j) => j.id === jobId) ?? state.jobs[0];
+  const client = scenarioById(state.scenario).client;
   const run = async (f: () => Promise<unknown>) => {
     setErr("");
     try {
@@ -44,7 +47,7 @@ export default function Employer({ params }: { params: Promise<{ code: string }>
 
   return (
     <div className="app l" style={{ width: "100%", height: "100dvh", borderRadius: 0 }}>
-      <Header product="Employer console" who="Dana Ruiz · Talent lead" initials="DR" code={code} />
+      <Header product="Employer console" who={client?.user ?? "Dana Ruiz · Talent lead"} initials={client?.initials ?? "DR"} code={code} />
       <ModeBanner modes={modes} error={error} />
       <LiveStrip s={state} presence={presence} />
       <Toasts s={state} match={(e) => !e.text.startsWith("Simulated") && !/\(simulated\)|auto-dial|\(sample\)/.test(e.text)} />
@@ -69,7 +72,7 @@ export default function Employer({ params }: { params: Promise<{ code: string }>
             </select>
           </div>
           <div className="railsp" style={{ flex: 1 }} />
-          <div className="note railnote" style={{ padding: "8px 16px" }}>Sunrise, Pecan Grove, Brightpath and Kestrel are fictional employers.</div>
+          <div className="note railnote" style={{ padding: "8px 16px" }}>{client ? "Sample candidates are fictional." : "Sunrise, Pecan Grove, Brightpath and Kestrel are fictional employers."}</div>
         </nav>
         <main className="main">
           {err && <div className="err" style={{ margin: "8px 20px 0" }}>{err}</div>}
@@ -111,7 +114,7 @@ function Jobs({ s, open, create }: { s: DemoState; open: (id: string, v: View) =
   return (
     <>
       <div className="crumb">Recorem › Employer › <b>Jobs</b></div>
-      <Title icon="ti-briefcase" title="Jobs" sub="Four roles across care, trades, tech and logistics" chips={<span className="chip ok">{s.jobs.filter((j) => j.status === "published").length} published</span>} />
+      <Title icon="ti-briefcase" title="Jobs" sub={scenarioById(s.scenario).client ? "Open roles and where each applicant is" : "Four roles across care, trades, tech and logistics"} chips={<span className="chip ok">{s.jobs.filter((j) => j.status === "published").length} published</span>} />
       <div className="cmd">
         <button onClick={() => open(s.jobs[0].id, "draft")}>
           <i className="ti ti-sparkles" /> New job from description
@@ -748,7 +751,7 @@ function Calls({ s, job, candId, setCandId, act, run }: { s: DemoState; job: Job
   return (
     <>
       <div className="crumb">Recorem › Employer › {job.title} › <b>Live calls</b></div>
-      <Title icon="ti-phone-call" title="Applicants and live calls" sub="Ava calls each applicant within a minute of applying (auto-dial on)" chips={active ? <span className="live">LIVE · {active.name}</span> : undefined} />
+      <Title icon="ti-phone-call" title="Applicants and live calls" sub={callInOpen(s) ? "Candidates confirm the role and company, then phone Ava" : "Ava calls each applicant within a minute of applying (auto-dial on)"} chips={active ? <span className="live">LIVE · {active.name}</span> : undefined} />
       <div className="cmd">
         <button disabled={!sel || sel.sample || ["dialling", "in-progress"].includes(sel.call.status)} onClick={() => sel && run(() => act({ type: "call.start", candidateId: sel.id }))}>
           <i className="ti ti-phone-outgoing" /> Call candidate
@@ -808,10 +811,13 @@ function Calls({ s, job, candId, setCandId, act, run }: { s: DemoState; job: Job
 
 function CallDetail({ c, names }: { c: Candidate; names: string[] }) {
   const st = c.call.status;
+  const inbound = c.call.direction === "inbound";
+  const phoningIn = inbound || (!!c.callIn && !c.call.startedAt);
   const steps: [string, boolean, boolean][] = [
     ["Applied, consent ticked by candidate", true, false],
-    [`Auto-dialled ${c.phoneMasked}${c.call.mode === "real" ? " (real call)" : c.call.startedAt ? " (simulated)" : ""}`, !!c.call.startedAt, st === "dialling"],
-    ["Answered · AI and recording disclosed", ["in-progress", "processing", "done"].includes(st), st === "in-progress"],
+    ...(c.callIn ? [[`Confirmed on the page: ${c.callIn.title} at ${c.callIn.employer}`, !!c.callIn.confirmedAt, !c.callIn.confirmedAt] as [string, boolean, boolean]] : []),
+    [phoningIn ? "Phoned Ava" : `Auto-dialled ${c.phoneMasked}${c.call.mode === "real" ? " (real call)" : c.call.startedAt ? " (simulated)" : ""}`, !!c.call.startedAt, st === "dialling"],
+    [phoningIn ? "AI and recording disclosed, role and company checked" : "Answered · AI and recording disclosed", ["in-progress", "processing", "done"].includes(st), st === "in-progress"],
     ["Call ended · transcript saved", st === "done", st === "processing"],
     [c.scoreStatus === "failed" ? "Scoring failed" : "Scored against the rubric (Recorem AI)", c.scoreStatus === "done", c.scoreStatus === "running"],
     ["Skills check link sent", c.scoreStatus === "done", false],
@@ -821,9 +827,10 @@ function CallDetail({ c, names }: { c: Candidate; names: string[] }) {
       <div style={{ flex: 1, display: "flex", flexDirection: "column", padding: "14px 18px", minWidth: 0 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 10 }}>
           <b style={{ fontSize: 16 }}>{c.name}</b>
+          {inbound && <span className="chip"><i className="ti ti-phone-incoming" /> Phoned in</span>}
           {["in-progress"].includes(st) && <span className="live">LIVE</span>}
-          {st === "dialling" && <span className="chip info"><i className="ti ti-phone-calling" /> Ringing…</span>}
-          {st === "failed" && <span className="chip bad">Call failed</span>}
+          {st === "dialling" && <span className="chip info"><i className="ti ti-phone-calling" /> {inbound ? "Connecting…" : "Ringing…"}</span>}
+          {st === "failed" && <span className="chip bad">{inbound ? "No interview" : "Call failed"}</span>}
           <span style={{ marginLeft: "auto" }}>
             <CallTimer c={c} />
           </span>

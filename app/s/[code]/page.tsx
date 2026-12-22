@@ -4,6 +4,7 @@ import { QR, ModeBanner } from "@/components/ui";
 import { useDemo } from "@/lib/client";
 import { LiveStrip } from "@/components/Live";
 import { SCENARIOS, scenarioById } from "@/lib/scenarios";
+import { fmtUs } from "@/lib/callin";
 
 const DEVICES = [
   { path: "employer", icon: "ti-device-laptop", name: "Laptop 1 · Employer", text: "Draft jobs with Recorem AI, design the workflow, watch live calls, send offers." },
@@ -20,13 +21,16 @@ export default function Hub({ params }: { params: Promise<{ code: string }> }) {
   const [apEvery, setApEvery] = useState(8);
   const [origin, setOrigin] = useState("");
   const [msg, setMsg] = useState("");
+  const [inPath, setInPath] = useState("");
   useEffect(() => setOrigin(location.origin), []);
   const reset = async (scenario = state?.scenario ?? "full") => {
     const sc = scenarioById(scenario);
     if (!confirm(`Start “${sc.title}”? Candidates and changes in this session are cleared.`)) return;
     const passcode = modes?.passcode ? prompt("Demo passcode") ?? "" : "";
     const r = await fetch(`/api/s/${code}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ passcode, scenario }) });
-    setMsg(r.ok ? `Ready: ${sc.title}` : "Reset failed.");
+    const j = await r.json().catch(() => ({}));
+    setMsg(r.ok ? `Ready: ${sc.title}` : j.error ?? "Reset failed.");
+    setInPath(r.ok && j.path ? j.path : "");
     setShowScript(true);
   };
   const realOn = !!state?.realCallsUntil && state.realCallsUntil > Date.now();
@@ -36,6 +40,15 @@ export default function Hub({ params }: { params: Promise<{ code: string }> }) {
     const r = await fetch(`/api/s/${code}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ passcode, realCalls: on }) });
     const j = await r.json().catch(() => ({}));
     setMsg(r.ok ? (on ? "Real calls on for 2 hours." : "Real calls off.") : j.error ?? "Failed.");
+  };
+  const inb = state?.inbound && state.inbound.until > Date.now() ? state.inbound : null;
+  const setInbound = async (on: boolean) => {
+    const passcode = prompt(on ? "Demo passcode to turn on incoming calls" : "Demo passcode to turn off incoming calls") ?? "";
+    if (!passcode) return;
+    const r = await fetch(`/api/s/${code}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ passcode, inbound: { on } }) });
+    const j = await r.json().catch(() => ({}));
+    setMsg(r.ok ? (on ? "Incoming calls on for 2 hours." : "Incoming calls off.") : j.error ?? "Failed.");
+    setInPath(r.ok && on ? j.path : "");
   };
   const cur = scenarioById(state?.scenario ?? "full");
   const ap = state?.autopilot;
@@ -127,6 +140,37 @@ export default function Hub({ params }: { params: Promise<{ code: string }> }) {
             <button className="btn" onClick={() => setReal(false)}><i className="ti ti-phone-off" /> Turn off</button>
           ) : (
             <button className="btn pri" disabled={modes?.voice !== "real"} onClick={() => setReal(true)}><i className="ti ti-phone" style={{ color: "#fff" }} /> Turn on</button>
+          )}
+        </div>
+        <div className={`card realcalls ${inb ? "on" : ""}`} style={{ marginTop: 14, padding: 14, display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+          <i className="ti ti-phone-incoming" style={{ fontSize: 24, color: inb ? "var(--ok)" : "var(--acc)" }} />
+          <div style={{ flex: 1, minWidth: 260 }}>
+            <b style={{ fontSize: 14.5 }}>Incoming calls: people phone Ava</b>{" "}
+            {inb ? <span className="chip ok">On until {new Date(inb.until).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span> : <span className="chip">Off: callers hear there's no interview open</span>}
+            <div className="note" style={{ marginTop: 3 }}>
+              {modes?.voice !== "real" ? (
+                "Needs the ElevenLabs keys on the server first (see NEEDS-FROM-YOU.md)."
+              ) : inb ? (
+                <>
+                  Candidates open the Mobile page, choose a role, confirm the role and company, then phone <b className="mono" style={{ color: "var(--ink)", fontSize: 15 }}>{fmtUs(inb.number) ?? "your ElevenLabs number"}</b>. Watch it in the Employer console under Live calls.
+                </>
+              ) : (
+                "Candidates confirm the role and company on the Mobile page before they see the number. Ava checks both on the call before she starts. Anyone who hasn't confirmed is asked to do that first. Turns off by itself after 2 hours."
+              )}
+            </div>
+            {inPath && (
+              <div className="note" style={{ marginTop: 6 }}>
+                First time only: paste this address into ElevenLabs (steps in SETUP.md). Keep it private.{" "}
+                <button className="btn sm" onClick={() => navigator.clipboard.writeText(origin + inPath).then(() => setMsg("Address copied."), () => setMsg("Couldn't copy."))}>
+                  <i className="ti ti-copy" /> Copy address
+                </button>
+              </div>
+            )}
+          </div>
+          {inb ? (
+            <button className="btn" onClick={() => setInbound(false)}><i className="ti ti-phone-off" /> Turn off</button>
+          ) : (
+            <button className="btn pri" disabled={modes?.voice !== "real"} onClick={() => setInbound(true)}><i className="ti ti-phone-incoming" style={{ color: "#fff" }} /> Turn on</button>
           )}
         </div>
         <div className="devs" style={{ marginTop: 20 }}>

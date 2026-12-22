@@ -1,11 +1,12 @@
 import { NextResponse } from "next/server";
-import { tick } from "@/lib/engine";
+import { callInProblem, tick } from "@/lib/engine";
 import { publicState } from "@/lib/state";
-import { mutate, resetState } from "@/lib/store";
+import { getState, mutate, resetState } from "@/lib/store";
 import { audit } from "@/lib/state";
-import { voiceMode } from "@/lib/voice";
+import { callInNumber, inboundKey, voiceMode } from "@/lib/voice";
 import { modes } from "@/lib/modes";
 import { markSeen, presence } from "@/lib/presence";
+import { scenarioById } from "@/lib/scenarios";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -22,22 +23,49 @@ export async function GET(req: Request, { params }: { params: Promise<{ code: st
   }
 }
 
+/** Take incoming calls for 2 hours. Returns the number and the address the voice service needs (first time only). */
+async function callsOn(code: string) {
+  const number = await callInNumber();
+  await mutate(code, (st) => {
+    st.inbound = { at: Date.now(), until: Date.now() + 2 * 60 * 60 * 1000, number };
+    audit(st, "Presenter", "Incoming calls on (2 hours): candidates confirm the role and company, then phone Ava");
+  });
+  return { number, path: `/api/webhooks/elevenlabs/inbound?k=${inboundKey()}` };
+}
+
 /** Reset the demo to its starting state (all devices follow). */
 export async function POST(req: Request, { params }: { params: Promise<{ code: string }> }) {
   const { code } = await params;
   const { passcode, scenario } = (await req.json().catch(() => ({}))) as { passcode?: string; scenario?: string };
   if (process.env.DEMO_PASSCODE && passcode !== process.env.DEMO_PASSCODE) return NextResponse.json({ error: "Wrong passcode" }, { status: 401 });
   await resetState(code.toUpperCase(), scenario ?? "full");
+  // Phone-in demos start with incoming calls already on.
+  if (scenarioById(scenario ?? "full").phoneIn && voiceMode === "real") return NextResponse.json({ ok: true, ...(await callsOn(code.toUpperCase())) });
   return NextResponse.json({ ok: true });
 }
 
-/** Presenter switch: real calls for every consenting applicant in this session (2 hours). Needs DEMO_PASSCODE. */
+/**
+ * Presenter switches, 2 hours each. Both need DEMO_PASSCODE.
+ * - realCalls: real calls for every consenting applicant in this session.
+ * - inbound: candidates can confirm a role and company on their page, then phone Ava for that interview.
+ */
 export async function PATCH(req: Request, { params }: { params: Promise<{ code: string }> }) {
   const { code } = await params;
-  const { passcode, realCalls } = (await req.json().catch(() => ({}))) as { passcode?: string; realCalls?: boolean };
+  const { passcode, realCalls, inbound } = (await req.json().catch(() => ({}))) as { passcode?: string; realCalls?: boolean; inbound?: { on: boolean } };
   if (!process.env.DEMO_PASSCODE) return NextResponse.json({ error: "Set DEMO_PASSCODE on the server before turning on real calls." }, { status: 400 });
   if (passcode !== process.env.DEMO_PASSCODE) return NextResponse.json({ error: "Wrong passcode" }, { status: 401 });
-  if (realCalls && voiceMode !== "real") return NextResponse.json({ error: "Phone calls aren't configured yet (voice keys missing)." }, { status: 400 });
+  if ((realCalls || inbound?.on) && voiceMode !== "real") return NextResponse.json({ error: "Phone calls aren't configured yet (voice keys missing)." }, { status: 400 });
+  if (inbound) {
+    const s = await getState(code.toUpperCase());
+    if (!s) return NextResponse.json({ error: "Session not found" }, { status: 404 });
+    if (inbound.on && !s.jobs.some((j) => j.status === "published" && !callInProblem(j))) return NextResponse.json({ error: "Publish a job with an AI phone interview first." }, { status: 400 });
+    if (inbound.on) return NextResponse.json({ ok: true, ...(await callsOn(s.code)) });
+    await mutate(s.code, (st) => {
+      st.inbound = null;
+      audit(st, "Presenter", "Incoming calls off");
+    });
+    return NextResponse.json({ ok: true, number: null, path: null });
+  }
   await mutate(code.toUpperCase(), (s) => {
     s.realCallsUntil = realCalls ? Date.now() + 2 * 60 * 60 * 1000 : null;
     audit(s, "Presenter", realCalls ? "Real calls on for this session (2 hours): applicants who give consent get a real call from Ava" : "Real calls off for this session");

@@ -6,10 +6,12 @@ import { CallTimer, Loading, ModeBanner, QR, Toasts, Transcript } from "@/compon
 import { PhoneNotify } from "@/components/Live";
 import { runTests } from "@/lib/runTests";
 import { Proctored } from "@/components/Integrity";
+import { scenarioById } from "@/lib/scenarios";
+import { callInConfirmed, callInOpen, fmtUs } from "@/lib/callin";
 
 const T = {
-  en: { jobs: "Open jobs", apply: "Apply", name: "Full name", phone: "Mobile number", consent: "I agree that Recorem's AI interviewer, Ava, may call me now for a 7-minute interview. The call is recorded and transcribed. A person reviews every decision, and I can ask for a human at any time.", calling: "Ava from Recorem is calling you now", answer: "Answer your phone. Ava will introduce herself as an AI and ask if it's a good time." },
-  es: { jobs: "Empleos", apply: "Aplicar", name: "Nombre completo", phone: "Número de celular", consent: "Acepto que Ava, la entrevistadora de IA de Recorem, me llame ahora para una entrevista de 7 minutos. La llamada se graba y se transcribe. Una persona revisa cada decisión y puedo pedir hablar con una persona en cualquier momento.", calling: "Ava de Recorem te está llamando", answer: "Contesta tu teléfono. Ava se presentará como IA y te preguntará si es buen momento." },
+  en: { consentIn: "I agree to a 7-minute phone interview with Recorem's AI interviewer, Ava. The call is recorded and transcribed. A person reviews every decision, and I can ask for a human at any time.", jobs: "Open jobs", apply: "Apply", name: "Full name", phone: "Mobile number", consent: "I agree that Recorem's AI interviewer, Ava, may call me now for a 7-minute interview. The call is recorded and transcribed. A person reviews every decision, and I can ask for a human at any time.", calling: "Ava from Recorem is calling you now", answer: "Answer your phone. Ava will introduce herself as an AI and ask if it's a good time." },
+  es: { consentIn: "Acepto una entrevista telefónica de 7 minutos con Ava, la entrevistadora de IA de Recorem. La llamada se graba y se transcribe. Una persona revisa cada decisión y puedo pedir hablar con una persona en cualquier momento.", jobs: "Empleos", apply: "Aplicar", name: "Nombre completo", phone: "Número de celular", consent: "Acepto que Ava, la entrevistadora de IA de Recorem, me llame ahora para una entrevista de 7 minutos. La llamada se graba y se transcribe. Una persona revisa cada decisión y puedo pedir hablar con una persona en cualquier momento.", calling: "Ava de Recorem te está llamando", answer: "Contesta tu teléfono. Ava se presentará como IA y te preguntará si es buen momento." },
 };
 
 export default function CandidatePage({ params }: { params: Promise<{ code: string }> }) {
@@ -51,13 +53,14 @@ export default function CandidatePage({ params }: { params: Promise<{ code: stri
         {me && <Toasts s={state} match={(e) => e.candidateId === me.id && e.actor !== "Candidate" && !e.text.startsWith("Simulated")} />}
         <div className="mbody">
           {me ? (
-            <Journey s={state} c={me} act={act} code={code} />
+            <Journey s={state} c={me} act={act} code={code} leave={clear} />
           ) : jobId ? (
             <Apply
               job={state.jobs.find((j) => j.id === jobId)!}
               back={() => setJobId(null)}
-              submit={async (name, phone, language, training) => {
-                const r = await act({ type: "apply", jobId, name, phone, language, consent: true, training });
+              canPhone={callInOpen(state)}
+              submit={async (name, phone, language, training, callIn) => {
+                const r = await act({ type: "apply", jobId, name, phone, language, consent: true, training, callIn });
                 if (r.candidateId) {
                   localStorage.setItem(key, r.candidateId);
                   setCid(r.candidateId);
@@ -82,10 +85,11 @@ export default function CandidatePage({ params }: { params: Promise<{ code: stri
 
 function JobList({ s, pick, resume }: { s: DemoState; pick: (id: string) => void; resume: (id: string) => void }) {
   const open = s.jobs.filter((j) => j.status === "published");
+  const client = scenarioById(s.scenario).client;
   const mine = s.candidates.filter((c) => !c.sample && !c.auto).slice(0, 4);
   return (
     <>
-      <h1>Open jobs near Dallas–Fort Worth</h1>
+      <h1>{client ? `Open jobs at ${client.name}` : "Open jobs near Dallas–Fort Worth"}</h1>
       <p>Apply in 1 minute. You'll get a short AI phone interview right away, then a skills check. A person reviews every decision.</p>
       {open.map((j) => (
         <button key={j.id} className="jobcard" onClick={() => pick(j.id)}>
@@ -114,7 +118,7 @@ function JobList({ s, pick, resume }: { s: DemoState; pick: (id: string) => void
           ))}
         </div>
       )}
-      <p className="note" style={{ marginTop: 14 }}>Demo: all employers are fictional.</p>
+      <p className="note" style={{ marginTop: 14 }}>{client ? `Demo prepared for ${client.name}.` : "Demo: the sample employers are fictional."}</p>
     </>
   );
 }
@@ -132,7 +136,7 @@ function fmtPhone(p: string) {
   return "+" + d;
 }
 
-function Apply({ job, back, submit }: { job: Job; back: () => void; submit: (name: string, phone: string, lang: "en" | "es", training: boolean) => Promise<void> }) {
+function Apply({ job, back, canPhone, submit }: { job: Job; back: () => void; canPhone: boolean; submit: (name: string, phone: string, lang: "en" | "es", training: boolean, callIn: boolean) => Promise<void> }) {
   const bi = job.blueprint?.languages.includes("es");
   const [lang, setLang] = useState<"en" | "es">("en");
   const [name, setName] = useState("");
@@ -148,6 +152,8 @@ function Apply({ job, back, submit }: { job: Job; back: () => void; submit: (nam
   const valid = typedIntl ? full.length >= 11 : local.length === 10 && (cc === "+91" ? /^[6-9]/.test(local) : /^[2-9]/.test(local));
   const mismatch = !typedIntl && cc !== jobIn;
   const [ok, setOk] = useState(false);
+  const [way, setWay] = useState<"in" | "out">("in");
+  const callIn = canPhone && way === "in" && job.steps.some((x) => x.type === "ai_call");
   const [train, setTrain] = useState(false);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
@@ -171,6 +177,20 @@ function Apply({ job, back, submit }: { job: Job; back: () => void; submit: (nam
           </button>
         </div>
       )}
+      {canPhone && job.steps.some((x) => x.type === "ai_call") && (
+        <>
+          <div className="lbl">{lang === "es" ? "Tu entrevista" : "Your interview"}</div>
+          <div className="tog" style={{ marginBottom: 12 }}>
+            {/* the consent text differs, so changing the way clears the tick */}
+            <button className={way === "in" ? "y" : ""} onClick={() => { setWay("in"); setOk(false); }}>
+              {lang === "es" ? "Yo llamo a Ava" : "I'll phone Ava"}
+            </button>
+            <button className={way === "out" ? "y" : ""} onClick={() => { setWay("out"); setOk(false); }}>
+              {lang === "es" ? "Que Ava me llame" : "Ava calls me"}
+            </button>
+          </div>
+        </>
+      )}
       <div className="lbl">{t.name}</div>
       <input className="in" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" placeholder="Alex Rivera" />
       <div className="lbl" style={{ marginTop: 12 }}>{t.phone}</div>
@@ -183,7 +203,7 @@ function Apply({ job, back, submit }: { job: Job; back: () => void; submit: (nam
       </div>
       {valid ? (
         <div className="callto">
-          <i className="ti ti-phone-call" /> {lang === "es" ? "Ava llamará al" : "Ava will call"} <b>{fmtPhone(full)}</b>
+          <i className="ti ti-phone-call" /> {callIn ? (lang === "es" ? "Llama a Ava desde el" : "Phone Ava from") : lang === "es" ? "Ava llamará al" : "Ava will call"} <b>{fmtPhone(full)}</b>
         </div>
       ) : (
         <p className="note" style={{ marginTop: 4 }}>{lang === "es" ? "Elige el país y escribe tu número de 10 dígitos." : "Pick the country, then type your 10-digit number."}</p>
@@ -198,7 +218,7 @@ function Apply({ job, back, submit }: { job: Job; back: () => void; submit: (nam
       )}
       <label className="consent">
         <input type="checkbox" checked={ok} onChange={(e) => setOk(e.target.checked)} />
-        <span>{t.consent}</span>
+        <span>{callIn ? t.consentIn : t.consent}</span>
       </label>
       <label className="consent" style={{ marginTop: 0 }}>
         <input type="checkbox" checked={train} onChange={(e) => setTrain(e.target.checked)} />
@@ -212,34 +232,119 @@ function Apply({ job, back, submit }: { job: Job; back: () => void; submit: (nam
           setBusy(true);
           setErr("");
           try {
-            await submit(name, full, lang, train);
+            await submit(name, full, lang, train, callIn);
           } catch (e) {
             setErr((e as Error).message);
           }
           setBusy(false);
         }}
       >
-        {busy ? "…" : t.apply}
+        {busy ? "…" : callIn ? (lang === "es" ? "Continuar" : "Continue") : t.apply}
       </button>
       <p className="note" style={{ marginTop: 10 }}>Prefer no AI call? Leave the box unticked and contact the employer directly. Saying no to either box never counts against you.</p>
     </>
   );
 }
 
-function Journey({ s, c, act, code }: { s: DemoState; c: Candidate; act: ReturnType<typeof useDemo>["act"]; code: string }) {
+/** Before they phone: confirm the role and company, then show the number. The server checks the same rules when the call arrives. */
+function CallIn({ s, c, job, act, leave }: { s: DemoState; c: Candidate; job: Job; act: ReturnType<typeof useDemo>["act"]; leave: () => void }) {
+  const es = c.language === "es";
+  const [ok, setOk] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const confirmed = callInConfirmed(s, c, job);
+  const run = async (fn: () => Promise<unknown>) => {
+    setBusy(true);
+    setErr("");
+    try {
+      await fn();
+    } catch (e) {
+      setErr((e as Error).message);
+    }
+    setOk(false);
+    setBusy(false);
+  };
+  const other = (
+    <button className="btn big" style={{ marginTop: 10 }} disabled={busy} onClick={() => run(async () => { await act({ type: "callin.cancel", candidateId: c.id }); leave(); })}>
+      {es ? "No es este puesto" : "This isn't the right role"}
+    </button>
+  );
+  const role = (
+    <div className="card pad" style={{ margin: "12px 0" }}>
+      <div className="lbl">{es ? "Puesto" : "Role"}</div>
+      <b style={{ fontSize: 18 }}>{job.title}</b>
+      <div className="lbl" style={{ marginTop: 10 }}>{es ? "Empresa" : "Company"}</div>
+      <b style={{ fontSize: 18 }}>{job.employer}</b>
+      <div className="note" style={{ marginTop: 6 }}>{job.location}</div>
+    </div>
+  );
+  const failed = c.call.status === "failed" && c.call.error && <div className="warnline">{c.call.error}</div>;
+  if (!callInOpen(s))
+    return (
+      <>
+        <h1>{es ? "Las llamadas están cerradas" : "Phone interviews are closed right now"}</h1>
+        {failed}
+        <p>{es ? "Tu solicitud está guardada. Vuelve a esta página más tarde." : "Your application is saved. Come back to this page later."}</p>
+        <HumanAsk c={c} act={act} />
+      </>
+    );
+  if (!confirmed)
+    return (
+      <>
+        <h1>{es ? "Confirma antes de llamar" : "Check before you call"}</h1>
+        {failed}
+        <p>{es ? "Ava te preguntará por el puesto y la empresa. ¿Es esta la entrevista que quieres hacer?" : "Ava will ask which role and company you're calling about. Is this the interview you want?"}</p>
+        {role}
+        <label className="consent">
+          <input type="checkbox" checked={ok} onChange={(e) => setOk(e.target.checked)} />
+          <span>{es ? <>Sí, llamo por el puesto de <b>{job.title}</b> en <b>{job.employer}</b>.</> : <>Yes, I'm calling about <b>{job.title}</b> at <b>{job.employer}</b>.</>}</span>
+        </label>
+        {err && <div className="err">{err}</div>}
+        <button className="btn pri big" disabled={!ok || busy} onClick={() => run(() => act({ type: "callin.confirm", candidateId: c.id, title: job.title, employer: job.employer }))}>
+          {es ? "Confirmar y ver el número" : "Confirm and show the number"}
+        </button>
+        {other}
+      </>
+    );
+  return (
+    <>
+      <h1>{es ? "Llama a Ava ahora" : "Phone Ava now"}</h1>
+      {failed}
+      {s.inbound?.number ? (
+        <a className="btn pri big" href={`tel:${s.inbound.number}`} style={{ textDecoration: "none", display: "flex", justifyContent: "center", fontSize: 20 }}>
+          <i className="ti ti-phone" style={{ color: "#fff" }} /> {fmtUs(s.inbound.number)}
+        </a>
+      ) : (
+        <div className="warnline">{es ? "Pide el número a la persona que te invitó." : "Ask the person who invited you for the number."}</div>
+      )}
+      <p style={{ marginTop: 12 }}>
+        {es ? "Llama desde" : "Phone from"} <b className="mono">{c.phoneMasked}</b> {es ? "antes de las" : "before"} <b>{new Date(c.callIn!.until).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</b>. {es ? "Cuando Ava pregunte, dile el puesto y la empresa:" : "When Ava asks, tell her the role and company:"}
+      </p>
+      {role}
+      {err && <div className="err">{err}</div>}
+      {other}
+      <div style={{ textAlign: "center" }}><HumanAsk c={c} act={act} /></div>
+    </>
+  );
+}
+
+function Journey({ s, c, act, code, leave }: { s: DemoState; c: Candidate; act: ReturnType<typeof useDemo>["act"]; code: string; leave: () => void }) {
+  const [phoneInstead, setPhoneInstead] = useState(false);
   const job = s.jobs.find((j) => j.id === c.jobId)!;
   const t = T[c.language];
   const st = c.call.status;
   if (c.offerAt) return <Record s={s} c={c} job={job} code={code} offer />;
   if (c.decision) return <Record s={s} c={c} job={job} code={code} />;
+  const inbound = c.call.direction === "inbound";
+  if (!c.callScore && ((c.callIn && st === "none") || (st === "failed" && (inbound || c.callIn || phoneInstead)))) return <CallIn s={s} c={c} job={job} act={act} leave={leave} />;
   if (["queued", "dialling", "in-progress", "processing", "none"].includes(st) && !c.callScore)
     return (
       <div style={{ textAlign: "center" }}>
         <div className="ring">
           <i className="ti ti-phone-call" />
         </div>
-        <h1>{st === "in-progress" ? (c.language === "es" ? "En llamada con Ava" : "On the call with Ava") : st === "processing" ? "Saving your interview…" : t.calling}</h1>
-        <p>{st === "in-progress" ? (c.call.mode === "mock" ? "Simulated call: the conversation plays below." : "Talk naturally. You can ask for a person at any time.") : t.answer}</p>
+        <h1>{st === "in-progress" ? (c.language === "es" ? "En llamada con Ava" : "On the call with Ava") : st === "processing" ? "Saving your interview…" : inbound ? (c.language === "es" ? "Conectando con Ava" : "Connecting you to Ava") : t.calling}</h1>
+        <p>{st === "in-progress" ? (c.call.mode === "mock" ? "Simulated call: the conversation plays below." : "Talk naturally. You can ask for a person at any time.") : inbound ? (c.language === "es" ? "Ava confirmará el puesto y la empresa contigo antes de empezar." : "Ava will check the role and company with you before she starts.") : t.answer}</p>
         {c.call.startedAt && <p className="mono"><CallTimer c={c} /></p>}
         {c.call.mode === "mock" && st === "in-progress" && (
           <div style={{ textAlign: "left", height: 340, display: "flex", flexDirection: "column" }}>
@@ -255,6 +360,12 @@ function Journey({ s, c, act, code }: { s: DemoState; c: Candidate; act: ReturnT
         <h1>We couldn't reach you</h1>
         <p>{c.call.error}</p>
         <p>The employer can call again from their console.</p>
+        {callInOpen(s) && (
+          <button className="btn pri big" onClick={() => setPhoneInstead(true)}>
+            {c.language === "es" ? "Llamar yo a Ava" : "I'll phone Ava instead"}
+          </button>
+        )}
+        <HumanAsk c={c} act={act} />
       </>
     );
   if (!c.callScore)

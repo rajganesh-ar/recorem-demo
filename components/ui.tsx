@@ -61,9 +61,10 @@ export function StageChip({ c }: { c: Candidate }) {
     cls = c.decision.outcome === "not_now" ? "" : "ok";
   }
   if (c.call.status === "failed" && c.stage === "applied") {
-    label = "Call failed";
+    label = c.call.direction === "inbound" ? "No interview" : "Call failed";
     cls = "bad";
   }
+  if (c.callIn && c.call.status === "none") label = c.callIn.confirmedAt ? "Role confirmed, about to phone" : "Checking the role";
   return (
     <>
       <span className={`chip ${cls}`}>{label}</span>

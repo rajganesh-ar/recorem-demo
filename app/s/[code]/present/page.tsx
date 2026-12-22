@@ -1,6 +1,7 @@
 "use client";
 import { use, useEffect, useState } from "react";
 import { useDemo, ago } from "@/lib/client";
+import { scenarioById } from "@/lib/scenarios";
 import type { Candidate, DemoState } from "@/lib/types";
 import { LiveStrip } from "@/components/Live";
 import { CallTimer, Coverage, Feed, Loading, QR, Toasts, ScriptDrawer, Transcript } from "@/components/ui";
@@ -135,6 +136,17 @@ export default function Present({ params }: { params: Promise<{ code: string }> 
 function story(s: DemoState, c?: Candidate) {
   const published = s.jobs.some((j) => j.status === "published" && j.generatedBy !== "seed");
   const job = c ? s.jobs.find((j) => j.id === c.jobId) : undefined;
+  if (scenarioById(s.scenario).client) {
+    return [
+      { t: "Candidate applies and consents", d: "One-minute form on the phone. The consent box starts unticked.", device: "Mobile", icon: "ti-device-mobile", done: !!c },
+      { t: "Role and company confirmed", d: "The number only appears once they confirm what they're calling about.", device: "Mobile", icon: "ti-checkbox", done: !!c?.callIn?.confirmedAt || c?.call.status === "done" },
+      { t: "Phone interview with Ava", d: "AI and recording disclosed. Six ESP32 questions, scored on a rubric.", device: "Mobile · phone call", icon: "ti-phone-call", done: c?.call.status === "done" },
+      { t: "Skills check", d: "Three real situations: a bouncing button, telling boards apart, a silent board.", device: "Mobile", icon: "ti-checklist", done: !!c?.assessment.submittedAt },
+      { t: "Hands-on interview with an engineer", d: "A small panic-button build, scored against a shared checklist.", device: "iPad · interviewer", icon: "ti-cpu", done: !!c?.practical?.submittedAt },
+      { t: "A human decides", d: "All evidence side by side. AI never rejects.", device: "Laptop 1 · Reviewer", icon: "ti-user-check", done: !!c?.decision },
+      { t: "Verified record and offer", d: "The candidate gets feedback and a portable record; the employer sends the offer.", device: "Mobile + Laptop 1", icon: "ti-rosette-discount-check", done: !!c?.offerAt },
+    ];
+  }
   if (job?.slug === "engineer") {
     return [
       { t: "Candidate applies and consents", d: "One-minute form on the phone. The consent box starts unticked.", device: "Mobile", icon: "ti-device-mobile", done: !!c },

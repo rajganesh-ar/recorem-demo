@@ -22,7 +22,7 @@ export function liveNow(s: DemoState, now = Date.now()): LiveItem[] {
   for (const c of s.candidates) {
     if (c.sample) continue;
     const first = c.name.split(" ")[0];
-    if (c.call.status === "dialling") out.push({ id: c.id + "d", icon: "ti-phone-outgoing", text: `Ava is calling ${first}`, tone: "call" });
+    if (c.call.status === "dialling") out.push({ id: c.id + "d", icon: c.call.direction === "inbound" ? "ti-phone-incoming" : "ti-phone-outgoing", text: c.call.direction === "inbound" ? `${first} is calling Ava` : `Ava is calling ${first}`, tone: "call" });
     if (c.call.status === "in-progress") out.push({ id: c.id + "c", icon: "ti-phone-call", text: `Ava is interviewing ${first} by phone${c.language === "es" ? " (Spanish)" : ""}`, tone: "call" });
     if (c.call.status === "processing" || c.scoreStatus === "running") out.push({ id: c.id + "s", icon: "ti-sparkles", text: `Recorem AI is scoring ${first}'s interview`, tone: "call" });
     const v = c.video;

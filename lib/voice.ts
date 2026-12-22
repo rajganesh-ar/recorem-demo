@@ -24,25 +24,26 @@ export const normalisePhone = (p: string) => {
 /** Real call if voice is configured AND (the session switch is on OR the number is on the allowlist). */
 export const canCallReal = (phone: string, sessionOn = false) => voiceMode === "real" && (sessionOn || allow.includes(normalisePhone(phone)));
 
-export function agentPrompt(job: Job, c: Candidate) {
+export function agentPrompt(job: Job, c: Candidate, inbound?: { knownNumber: boolean }) {
   const bp = job.blueprint!;
   const es = c.language === "es";
+  const intro = inbound ? "on the phone with someone who has called in to interview for" : `calling ${c.name} about their application for`;
   const qs = bp.competencies.map((k, i) => `${i + 1}. ${k.name}: "${k.question}" (a strong answer: ${k.lookFor})`).join("\n");
-  return `You are Ava, a friendly, professional AI interviewer for Recorem, calling ${c.name} about their application for ${job.title} at ${job.employer} (${job.location}, ${job.pay}).
+  return `You are Ava, a friendly, professional AI interviewer for Recorem, ${intro} ${job.title} at ${job.employer} (${job.location}, ${job.pay}).
 ${es ? "Speak Spanish for the whole call (neutral Latin American Spanish). If the candidate switches to English, continue in English." : "Speak clear, warm US English."}
 
-Goal: a 6–7 minute structured screening interview. Ask these questions in order, one at a time:
+${inbound ? checksBefore(job, c, inbound.knownNumber) : ""}Goal: a 6–7 minute structured screening interview. Ask these questions in order, one at a time:
 ${qs}
 
 How to interview:
 - Keep each of your turns short (1–2 sentences). Let the candidate talk.
 - Ask at most one brief follow-up when an answer is vague ("Can you give me an example?"). Then move on.
-- Never give feedback on whether an answer is right. Never promise a job.
+- Never give feedback on whether an answer is right. Never read out or hint at the strong answers. Never promise a job.
 - Never ask about age, health, disability, pregnancy, family, religion, national origin, citizenship (beyond "authorised to work in the US"), arrests or criminal history, or salary history.
 - For physical work, only ask whether they can do the essential task "with or without a reasonable accommodation".
 - If the candidate asks for a human, says they do not consent, or wants to stop: thank them, say a Recorem team member will call back, and end the call.
-- If you reach voicemail, leave a short message that Recorem will text a link to reschedule, and end the call.
-- When all questions are done, say: they will get a text with a short skills check next, and a person reviews every decision. Thank them and end the call.`;
+${inbound ? "- When all questions are done, say that a short skills check is next on their Recorem page, and a person reviews every decision. Thank them, say goodbye and tell them they can hang up." : `- If you reach voicemail, leave a short message that Recorem will text a link to reschedule, and end the call.
+- When all questions are done, say: they will get a text with a short skills check next, and a person reviews every decision. Thank them and end the call.`}`;
 }
 
 export function firstMessage(job: Job, c: Candidate) {
@@ -50,6 +51,77 @@ export function firstMessage(job: Job, c: Candidate) {
   return c.language === "es"
     ? `Hola ${first}, soy Ava, una entrevistadora de inteligencia artificial de Recorem. Llamo por tu solicitud para ${job.title} en ${job.employer}. Esta llamada se graba y se transcribe, y una persona revisa cada decisión. ¿Es un buen momento para unos siete minutos?`
     : `Hi ${first}, this is Ava, an AI interviewer from Recorem, calling about your application for ${job.title} at ${job.employer}. This call is recorded and transcribed, and a person reviews every decision. Is now a good time for about seven minutes?`;
+}
+
+/* ------------------------------------------------- people who phone Ava */
+
+/** What Ava settles before any interview question when someone phones in. */
+function checksBefore(job: Job, c: Candidate, knownNumber: boolean) {
+  return `Before the interview, do these two checks in order. Don't ask any interview question until both are done.
+Check 1, role and company. On the web page they confirmed the role "${job.title}" at the company "${job.employer}". Ask which role and which company they're calling about, and wait for the answer. Both must clearly be the same; short forms and small mishearings are fine. If they give only one, ask for the other.
+${
+  knownNumber
+    ? "If it doesn't match or they aren't sure, tell them the role and company they confirmed on the page and ask if that's the one they want. If they say yes, carry on. If they want a different role or company, don't interview them: ask them to go back to the page, confirm the right one and phone again. Then say goodbye."
+    : `They're phoning from a number we don't recognise, so don't tell them the role, the company or the name you have. Also ask for their first name, which should be "${c.name.split(" ")[0]}". If the role, company or name still doesn't match after two tries, don't interview them: ask them to check the page and phone again from the number they entered there. Then say goodbye.`
+}
+Check 2, agreement. Ask if they're happy to do a recorded interview with an AI, about seven minutes. If not, thank them and say goodbye.
+
+`;
+}
+
+/** What Ava says first when someone phones in: the AI and recording disclosure, then the role check. */
+export function inboundFirstMessage(c: Candidate, knownNumber: boolean) {
+  const first = knownNumber ? ` ${c.name.split(" ")[0]}` : "";
+  if (c.language === "es")
+    return `Hola${first}, gracias por llamar. Soy Ava, una entrevistadora de inteligencia artificial de Recorem. Esta llamada se graba y se transcribe, y una persona revisa cada decisión. Primero, ${knownNumber ? "¿" : "¿cuál es tu nombre, y "}a qué puesto y a qué empresa se refiere tu llamada?`;
+  return `Hi${first}, thanks for calling. This is Ava, an AI interviewer from Recorem. This call is recorded and transcribed, and a person reviews every decision. First, ${knownNumber ? "" : "what's your first name, and "}which role and which company are you calling about?`;
+}
+
+const override = (prompt: string, first_message: string, language: string, vars: Record<string, string>) => ({
+  type: "conversation_initiation_client_data",
+  dynamic_variables: vars,
+  conversation_config_override: { agent: { prompt: { prompt }, first_message, language } },
+});
+
+/** Reply to the voice service for a caller who confirmed this job on the page. */
+export const inboundReply = (job: Job, c: Candidate, knownNumber: boolean) =>
+  override(agentPrompt(job, c, { knownNumber }), inboundFirstMessage(c, knownNumber), c.language, { candidate_name: knownNumber ? c.name : "", job_title: job.title, employer: job.employer });
+
+/** Reply when the caller hasn't confirmed a role and company on the page. */
+export const inboundUnconfirmedReply = () =>
+  override(
+    "You are Ava, an AI assistant for Recorem. This caller hasn't confirmed a role and company on their Recorem page, so don't run an interview, don't collect personal details and don't name any role, company or candidate. Tell them to open the Recorem page, choose the role, confirm the role and company, and phone again from the number they entered there. Then say goodbye and tell them they can hang up.",
+    "Hi, this is Ava, an AI assistant from Recorem. This call is recorded. I can't find a confirmed role for this number yet. Please open your Recorem page, confirm the role and company, and then phone again from the number you entered there. Goodbye.",
+    "en",
+    { candidate_name: "", job_title: "", employer: "" },
+  );
+
+/** Reply when no session is taking calls. */
+export const inboundClosedReply = () =>
+  override(
+    "You are Ava, an AI assistant for Recorem. No interview is open on this phone line right now. Don't run an interview and don't collect any personal details. Tell the caller to try again later or to speak to their Recorem contact, say goodbye, and tell them they can hang up.",
+    "Hi, this is Ava, an AI assistant from Recorem. This call is recorded. There's no interview open on this line right now, so please try again later or speak to your Recorem contact. Goodbye.",
+    "en",
+    { candidate_name: "", job_title: "", employer: "" },
+  );
+
+/** Key in the incoming-call address, derived from the voice key so there's no extra secret to set up. */
+export const inboundKey = () => (XI ? crypto.createHmac("sha256", XI).update("recorem-inbound-v1").digest("hex").slice(0, 40) : "");
+
+export function inboundAllowed(key: string | null, agentId: unknown) {
+  const want = inboundKey();
+  return !!want && !!key && key.length === want.length && crypto.timingSafeEqual(Buffer.from(key), Buffer.from(want)) && agentId === AGENT;
+}
+
+/** The number people phone, for the presenter's screen. Null if the voice service doesn't say. */
+export async function callInNumber(): Promise<string | null> {
+  try {
+    const r = await fetch(`${BASE}/v1/convai/phone-numbers/${encodeURIComponent(PHONE_ID!)}`, { headers: { "xi-api-key": XI! }, cache: "no-store", signal: AbortSignal.timeout(5000) });
+    const j = (await r.json()) as { phone_number?: string };
+    return r.ok && j.phone_number ? j.phone_number : null;
+  } catch {
+    return null;
+  }
 }
 
 export async function placeCall(job: Job, c: Candidate): Promise<Partial<CallInfo>> {

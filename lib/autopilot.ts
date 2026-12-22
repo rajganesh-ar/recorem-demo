@@ -3,6 +3,7 @@ import { mockScript, seedJob, STEPS, mkStep } from "./seed";
 import { audit, emptyCall, newCandidate } from "./state";
 import { FIRST, FIRST_ES, LAST } from "./scenarios";
 import { proctor, videoRun } from "./samples";
+import { callScript, mintJob, mintSamples } from "./mint";
 import type { ProctorKind } from "./types";
 
 const NEVER = Number.MAX_SAFE_INTEGER;
@@ -65,6 +66,13 @@ export function applyScenario(s: DemoState, id: string) {
     s.autopilot = { jobIds: ["job-cna"], remaining: 1, every: 1000, nextAt: now + 10_000, mockAI: false, n: 0 };
     audit(s, "System", "Scenario: solo presenter. A simulated candidate will apply to the CNA job in about 10 seconds.");
   }
+  if (id === "mintparkway") {
+    const job = mintJob();
+    const samples = mintSamples(job);
+    s.jobs = [job];
+    s.candidates = samples.candidates;
+    s.audit = [{ at: now, actor: "System", text: "Demo prepared for Mint Parkway. The sample candidates are fictional." }, ...samples.audit];
+  }
   if (id === "secure-tech") audit(s, "System", "Scenario: tech hire with lockdown, video interview and co-pilot.");
   if (["bilingual", "trades", "tech", "full"].includes(id)) audit(s, "System", `Scenario: ${id === "full" ? "full journey" : id}.`);
 }
@@ -109,7 +117,7 @@ function advance(s: DemoState, c: Candidate, now: number): boolean {
   const a = job.assessment;
   // 1) call (always simulated, compressed)
   if (c.call.status === "none") {
-    const script = mockScript(job.slug === "custom" ? "cna" : job.slug, c.name, job.title, job.employer, c.language).map((l) => ({ ...l, t: Math.round(l.t * 0.45) }));
+    const script = callScript(job, c.name, c.language).map((l) => ({ ...l, t: Math.round(l.t * 0.45) }));
     c.call = { ...emptyCall(), status: "in-progress", mode: "mock", startedAt: now + 1500, script };
     c.stage = "calling";
     c.auto!.nextAt = NEVER; // resumes when scoring finishes

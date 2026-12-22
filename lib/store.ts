@@ -116,6 +116,20 @@ export async function resetState(code: string, scenario = "full"): Promise<DemoS
   throw new Error("Busy, please retry");
 }
 
+/** Sessions taking incoming calls right now, the one switched on most recently first. */
+export async function inboundSessions(): Promise<DemoState[]> {
+  const now = Date.now();
+  if (storeMode === "memory")
+    return [...mem.values()].filter((x) => (x.inbound?.until ?? 0) > now).sort((a, b) => b.inbound!.at - a.inbound!.at).slice(0, 5).map((s) => structuredClone(s));
+  if (storeMode === "postgres") {
+    const r = await (await pg()).query<{ state: DemoState; version: number }>("select state, version from demo_sessions where (state->'inbound'->>'until')::bigint > $1 order by (state->'inbound'->>'at')::bigint desc limit 5", [now]);
+    return r.rows.map((x) => ({ ...x.state, version: x.version }));
+  }
+  const r = await fetch(`${SB_URL}/rest/v1/demo_sessions?select=state,version&state->inbound->until=gt.${now}&order=state->inbound->at.desc&limit=5`, { headers: sbHeaders(), cache: "no-store" });
+  if (!r.ok) throw new Error(`Supabase read failed: ${r.status}`);
+  return ((await r.json()) as { state: DemoState; version: number }[]).map((x) => ({ ...x.state, version: x.version }));
+}
+
 /** Read-modify-write with retry. `fn` mutates the draft; return false to skip the write. */
 export async function mutate(code: string, fn: (s: DemoState) => void | boolean | Promise<void | boolean>): Promise<DemoState> {
   for (let attempt = 0; attempt < 8; attempt++) {

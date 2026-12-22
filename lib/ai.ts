@@ -108,6 +108,11 @@ const ScoreSchema = z.object({
   growth: z.array(z.string()).describe("1-2 items, kind and specific, written to the candidate"),
   recommendation: z.enum(["advance", "human_interview", "needs_review"]),
   rationale: z.string().describe("One sentence"),
+  outcome: z
+    .enum(["interviewed", "declined", "wrong_role", "ended_early"])
+    .describe(
+      "'wrong_role' if AVA asked which role or company they were calling about, they named a different one, and they never agreed it was this job, even if questions followed. 'declined' if they said no to an AI interview or to being recorded. 'ended_early' if they answered no interview question. Otherwise 'interviewed'",
+    ),
 });
 
 const SCORE_SYSTEM = `You score a phone screening interview against a rubric for Recorem. You only RECOMMEND; a named human reviewer decides. You never recommend rejection.
@@ -137,7 +142,7 @@ export async function scoreCall(job: Job, transcript: Line[], language: string, 
     return { competencyId: c.id, name: c.name, score: Math.max(1, Math.min(4, s?.score ?? 1)), evidence: s?.evidence ?? "", note: s?.note ?? "" };
   });
   const overall = Math.round((scores.reduce((a, b) => a + b.score, 0) / (scores.length * 4)) * 100);
-  return { by: "claude", scores, overall, summary: g.summary, strengths: g.strengths, growth: g.growth, recommendation: g.recommendation, rationale: g.rationale, at: Date.now() };
+  return { by: "claude", scores, overall, summary: g.summary, strengths: g.strengths, growth: g.growth, recommendation: g.recommendation, rationale: g.rationale, at: Date.now(), outcome: g.outcome };
 }
 
 function mockScore(bp: Blueprint, transcript: Line[]): CallScore {
@@ -158,6 +163,7 @@ function mockScore(bp: Blueprint, transcript: Line[]): CallScore {
     recommendation: said.length >= 4 && overall >= 70 ? "advance" : "needs_review",
     rationale: "Simulated scoring (Recorem AI not connected).",
     at: Date.now(),
+    outcome: said.some((x) => /want to be recorded/i.test(x)) ? "declined" : said.some((x) => /different (role|job|company)/i.test(x)) ? "wrong_role" : said.length < 2 ? "ended_early" : "interviewed",
   };
 }
 

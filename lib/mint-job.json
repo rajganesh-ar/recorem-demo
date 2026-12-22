@@ -1,0 +1,157 @@
+{
+  "title": "Embedded Software Engineer (ESP32/IoT, Entry Level)",
+  "employer": "Mint Parkway",
+  "location": "New York City, NY",
+  "pay": "Discussed at final interview",
+  "jd": "Embedded Software Engineer, ESP32 and IoT (entry level)\nEmployer: Mint Parkway\nLocation: New York City, NY (Woodside, Queens)\nPay: To be discussed at the final interview\n\nMint Parkway designs, builds and installs LED displays, IoT automation, AI assistants and custom electronics. We need an entry-level embedded software engineer to program ESP32 boards and the desktop software that monitors them.\n\nWhat you will do:\n- Write and upload ESP32 firmware in Arduino C/C++.\n- Read push buttons reliably with INPUT_PULLUP and software debouncing.\n- Send messages between ESP32 boards with ESP-NOW and identify each sender by MAC address.\n- Drive an SSD1306 OLED over I2C and a buzzer through a suitable driver.\n- Send JSON over USB serial to a Python desktop dashboard (PySerial, Tkinter or PySide6).\n- Test faults: lost messages, duplicate messages and disconnected boards.\n\nWhat we look for:\n- Basic C/C++ and Python.\n- Safe 3.3V wiring habits.\n- Clear explanations of your own work.\n- ESP32 experience helps but is not required.\n\nFirst project: a prototype with one master ESP32, three wireless units with panic and reset buttons, an OLED, a buzzer and a computer dashboard.",
+  "steps": [
+    {
+      "type": "consent",
+      "name": "Consent and privacy",
+      "detail": "The candidate agrees to the recorded AI phone interview and skills assessment and learns how their data is used."
+    },
+    {
+      "type": "aedt_notice",
+      "name": "NYC AEDT notice",
+      "detail": "Under NYC Local Law 144, the candidate is told an automated tool assists screening, what it looks at, and how to request an alternative process or accommodation."
+    },
+    {
+      "type": "ai_call",
+      "name": "7-minute phone interview with Ava",
+      "detail": "Ava asks six questions on the candidate's own work, GPIO, alarm logic, ESP-NOW, offline detection, and serial-to-Python links, and records the answers for human reviewers."
+    },
+    {
+      "type": "assessment",
+      "name": "Short skills assessment",
+      "detail": "Three scenario-based multiple-choice questions on debouncing, ESP-NOW sender identity, and offline board detection."
+    },
+    {
+      "type": "expert_interview",
+      "name": "Live technical interview with an engineer",
+      "detail": "A Mint Parkway engineer walks through a small ESP32 panic-button exercise with the candidate and scores it against a shared checklist."
+    },
+    {
+      "type": "human_review",
+      "name": "Hiring team review",
+      "detail": "A person reviews the call, assessment, and expert notes together, and no candidate is rejected automatically."
+    },
+    {
+      "type": "human_interview",
+      "name": "Final interview",
+      "detail": "The candidate meets the hiring manager to discuss the team, the first project, and pay."
+    },
+    {
+      "type": "offer",
+      "name": "Conditional offer",
+      "detail": "Mint Parkway sends a written offer that may depend on a standard post-offer background check."
+    },
+    {
+      "type": "background_check",
+      "name": "Post-offer background check",
+      "detail": "Done only after a conditional offer, following NYC Fair Chance Act steps, with an individual review and no automatic pass/fail result."
+    }
+  ],
+  "blueprint": {
+    "minutes": 7,
+    "persona": "Ava",
+    "languages": [
+      "en"
+    ],
+    "competencies": [
+      {
+        "id": "c1",
+        "name": "Own work",
+        "lookFor": "Names a real project, clearly separates their own work from teammates' work or tutorials, explains how it worked, and describes one problem they solved.",
+        "question": "Tell me about something you built with a microcontroller or in code, and which part was yours?"
+      },
+      {
+        "id": "c2",
+        "name": "Buttons and GPIO",
+        "lookFor": "Names contact bounce, suggests INPUT_PULLUP or a proper pull resistor, and describes software debouncing with a short time window using millis() rather than long blocking delays.",
+        "question": "A button on an ESP32 sometimes registers two presses, so what is happening and how would you fix it?"
+      },
+      {
+        "id": "c3",
+        "name": "Alarm logic",
+        "lookFor": "Says the alarm latches and stays on after release, and only a deliberate reset clears it, ideally an acknowledged reset at the master; may mention state machines or avoiding false clears.",
+        "question": "Someone presses a panic button and lets go, so what should the system do, and what clears the alarm?"
+      },
+      {
+        "id": "c4",
+        "name": "Wireless",
+        "lookFor": "Uses the sender MAC address or a registered peer ID, mentions send callbacks or acknowledgements, retries, and sequence numbers to spot lost or duplicate messages.",
+        "question": "Three boards send messages to one master over ESP-NOW, so how does the master know who sent what, and what happens if a message is lost?"
+      },
+      {
+        "id": "c5",
+        "name": "Offline boards",
+        "lookFor": "Suggests regular heartbeat messages and a timeout on the master that marks the board offline with a last-seen time, so offline is shown clearly and differently from 'OK' or 'alarm'.",
+        "question": "One board loses power, so what should the dashboard show, and how would you detect it?"
+      },
+      {
+        "id": "c6",
+        "name": "ESP32 to computer",
+        "lookFor": "Proposes one JSON message per line over USB serial, read in Python with PySerial on a background thread or loop, parsed safely, and used to update a Tkinter or PySide6 UI, with some handling of bad lines or a disconnected port.",
+        "question": "How would you get live status from the master ESP32 into a Python program?"
+      }
+    ]
+  },
+  "assessment": {
+    "intro": "This short check has three real-world questions about the ESP32 panic-button project. Pick the best answer for each. There are no trick questions.",
+    "minutes": 6,
+    "practical": {
+      "title": "Panic button to dashboard mini-build",
+      "where": "Live video session or at the Mint Parkway office in Woodside, Queens, led by a Mint Parkway engineer (ESP32 boards supplied)",
+      "checklist": [
+        "Wires a push button to a 3.3V-safe GPIO using INPUT_PULLUP and explains why there is no external 5V",
+        "Writes non-blocking debounce code so one press counts as exactly one event",
+        "Latches a panic alarm that stays on after the button is released and clears only after a reset press",
+        "Sends an ESP-NOW message and identifies the sender by MAC address on the receiving board",
+        "Outputs one JSON status line per event over USB serial and reads it with a short Python PySerial script",
+        "Explains how they would test lost, duplicate, and disconnected-board faults and talks through their own code clearly"
+      ]
+    },
+    "questions": [
+      {
+        "id": "mint-q1",
+        "why": "Button contacts bounce for a few milliseconds. A short software debounce fixes this without blocking the program, and 5V on an ESP32 pin is unsafe.",
+        "prompt": "Your panic button is wired with INPUT_PULLUP. Each time you press it once, the code sometimes counts two presses. What is the best fix?",
+        "options": [
+          "Add a check in code so a new press only counts if the pin has stayed steady for about 20–50 ms",
+          "Change the pin to INPUT and hope the noise goes away",
+          "Add delay(2000) after every loop so the button is read less often",
+          "Power the button from 5V so the signal is stronger"
+        ],
+        "competency": "Buttons and GPIO",
+        "answerIndex": 0
+      },
+      {
+        "id": "mint-q2",
+        "why": "The ESP-NOW receive callback gives the sender's MAC address, which reliably identifies each board.",
+        "prompt": "Three wireless units send ESP-NOW messages to one master. All messages look the same: {\"event\":\"panic\"}. How should the master tell which unit sent each message?",
+        "options": [
+          "Guess based on which message arrived first",
+          "Use the sender's MAC address from the receive callback and match it to a saved list of units",
+          "Give every unit a different Wi-Fi password",
+          "Make each unit wait a different number of seconds before sending"
+        ],
+        "competency": "Wireless",
+        "answerIndex": 1
+      },
+      {
+        "id": "mint-q3",
+        "why": "Silence is not the same as safe. Heartbeats with a timeout let the system clearly show when a board is offline.",
+        "prompt": "Unit 2 loses power and stops sending. The dashboard still shows it as 'OK'. What is the best way to fix this?",
+        "options": [
+          "Have the dashboard ask the user every few minutes if Unit 2 is fine",
+          "Leave it alone, because no messages means nothing is wrong",
+          "Have each unit send a heartbeat every few seconds, and have the master mark a unit 'offline' if no heartbeat arrives within a set timeout",
+          "Restart the master every hour"
+        ],
+        "competency": "Offline boards",
+        "answerIndex": 2
+      }
+    ],
+    "accommodationNote": "If you need extra time, a screen reader, a different format, or another way to show your skills, tell us before you start. Asking will not affect your application."
+  }
+}

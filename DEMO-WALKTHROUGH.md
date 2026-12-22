@@ -41,7 +41,8 @@ Use the strip to show the client that the devices are talking to each other.
 3. **Real calls (optional).**
    - On the session page, click **Turn on** under "Real calls for this session". It needs the passcode and lasts 2 hours.
    - Only consenting volunteers should give their number, and Ava tells them she is an AI and that the call is recorded.
-   - Calls to US numbers work. A recent call to an Indian number stayed at "dialling"; if your volunteer is in India, plan on the simulated call (section 6).
+   - Test a call to the volunteer's own number first. On 22 Dec 2026 Twilio refused a US number ("Account not allowed to call"); check the Primary Customer Profile in Twilio's Trust Hub. A recent call to an Indian number stayed at "dialling"; if your volunteer is in India, plan on the simulated call (section 6).
+   - **Or let the client phone Ava.** Click **Turn on** under "Incoming calls" (one-time setup: SETUP.md, c1). The candidate confirms the role and company on their phone, then sees the number. Phone it yourself once before the meeting.
 4. **Laptop 2 (Demo A):**
    - Download Recorem Secure from the candidate page ("Download Recorem Secure for Windows").
    - Run it once now. Windows warns because the app isn't signed yet: choose **More info**, then **Run anyway**, so the warning doesn't appear in front of the client.
@@ -109,6 +110,32 @@ To show bilingual hiring: apply to the Warehouse Associate job in Spanish (**Esp
 
 ---
 
+## 5a. Demo for Mint Parkway: ESP32 engineer phone interview (about 12 minutes)
+
+You need the client's phone and Laptop 1. Do the one-time incoming-call setup first (SETUP.md, c1).
+
+**Start it:** session page → Demo library → **Mint Parkway: ESP32 engineer phone interview** → **Start this demo** (passcode). This clears the session, publishes their job and turns on incoming calls for 2 hours.
+
+| Do | Say |
+|---|---|
+| Employer console → **Interview and assessment**. Show the six questions. | "This is your ESP32 role. Every candidate gets the same six questions, and you can change any of them." |
+| **Live calls** → open **Alex Moreno**, then **Jamie Ford**. | "These two are made up, to show a strong interview next to one that needs a closer look." |
+| The client scans the Mobile code, taps the job, keeps **I'll phone Ava**, enters their name and number, and ticks consent. | "Play the candidate yourself. Nobody is recorded without agreeing first." |
+| They check the role and company, tick the box, and the number appears. | "They confirm what they're calling about before they get the number." |
+| They phone and say: "the ESP32 engineer job at Mint Parkway". | "If the role or company is wrong, she doesn't start." |
+| **Live calls**: follow the call. Then show the score and the quotes. | "Each score is backed by the caller's own words. Recorem AI recommends; it never rejects anyone." |
+| The client does the three-question skills check on their phone. | "Three real situations: a bouncing button, telling boards apart, and a board that goes quiet." |
+| Review console: open the client's record. | "A named person decides, and pay is discussed at the final interview." |
+
+**If the call doesn't work:** on the phone, tap **Start over**, choose **Ava calls me** and apply again. With real calls off, a simulated ESP32 call plays on screen. Say that it's simulated.
+
+**Be careful with two things:**
+
+- Use this with the client playing the candidate, not with real applicants yet. New York City's Local Law 144 generally requires a bias audit and 10 business days' notice before an AI score is used in hiring. The green ticks in the workflow builder only check that the steps are there; they don't prove the audit or notice was done.
+- The demo library shows Mint Parkway's name. Don't show that part of the session page to other clients.
+
+---
+
 ## 5b. Optional: the employer stays in control (about 3 minutes, Laptop 1)
 
 Use this when a client asks "can we write our own questions?" or "what if we don't want AI to design the job?". It fits after the first step of either demo.
@@ -130,7 +157,9 @@ All four parts (job details, workflow, phone interview, skills check) have **Sug
 
 | Problem | What to do |
 |---|---|
-| Real call doesn't ring, or stays at "dialling" | On the session page, **Turn off** real calls. On the phone, tap **Start over** and apply again: the call now runs as a simulation on screen. Say: "Here we use a simulated call; the real one works the same way." |
+| Real call doesn't ring, stays at "dialling", or shows "Call failed" | On the session page, **Turn off** real calls. On the phone, tap **Start over** and apply again: the call now runs as a simulation on screen. Say: "Here we use a simulated call; the real one works the same way." |
+| Ava says she can't find a confirmed role | The caller hasn't confirmed on the page, the 30 minutes ran out, or they're phoning from another number. On the phone, confirm the role and company again and call from the number typed there. |
+| Ava says "How can I help?" or the incoming call drops | ElevenLabs isn't reaching the app. Check the webhook address and the Security switch (SETUP.md, c1). |
 | The phone has no signal | Apply from Laptop 2 instead and skip the phone call steps. |
 | Windows blocks Recorem Secure | **More info** → **Run anyway**. If the PC is locked down by company policy, skip the app: the browser version still runs full screen and blocks copy and paste. |
 | The camera doesn't work in the test | Click **I can't use a camera, or I need an adjustment**. Show that this route never counts against the candidate. |
@@ -160,6 +189,6 @@ node scripts/e2e.js https://recorem-demo-production.up.railway.app
 
 ## 9. After the meeting
 
-1. Session page → **Turn off** real calls if you turned them on.
+1. Session page → **Turn off** real calls and incoming calls if you turned them on.
 2. **Reset demo**, so the next viewer doesn't see your volunteers' names.
 3. On Laptop 2, close Recorem Secure (**Leave secure mode**) if it's still open.

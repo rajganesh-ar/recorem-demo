@@ -171,6 +171,7 @@ export interface CallInfo {
   summary: string;
   error: string | null;
   lastPolledAt: number;
+  direction?: "inbound" | "outbound"; // inbound: the candidate phoned Ava
 }
 
 export interface CompetencyScore {
@@ -180,6 +181,8 @@ export interface CompetencyScore {
   evidence: string; // quote from candidate
   note: string;
 }
+
+export type CallOutcome = "interviewed" | "declined" | "wrong_role" | "ended_early";
 
 export interface CallScore {
   by: "claude" | "mock";
@@ -191,6 +194,7 @@ export interface CallScore {
   recommendation: "advance" | "human_interview" | "needs_review";
   rationale: string;
   at: number;
+  outcome?: CallOutcome; // used for people who phone in: anything but "interviewed" is never scored
 }
 
 export interface AssessmentRun {
@@ -333,6 +337,7 @@ export interface Candidate {
   video?: VideoRun | null; // optional: sessions saved before v3.2 don't have it
   proctor?: ProctorRun | null;
   secure?: SecureRun | null;
+  callIn?: { title: string; employer: string; confirmedAt: number | null; until: number } | null; // chose to phone Ava: the role and company they confirmed on the page
 }
 
 export interface AuditEvent {
@@ -353,6 +358,7 @@ export interface DemoState {
   generating: { jobId: string; startedAt: number } | null;
   scenario: string;
   realCallsUntil?: number | null; // presenter switch: real calls to any consenting applicant in this session until this time
+  inbound?: { at: number; until: number; number: string | null } | null; // presenter switch: candidates can confirm a role and phone Ava until this time
   autopilot: { jobIds: string[]; remaining: number; every: number; nextAt: number; mockAI: boolean; n: number } | null;
 }
 

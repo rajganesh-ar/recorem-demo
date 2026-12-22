@@ -63,6 +63,31 @@ Nothing to set up by hand: section d) adds a Postgres service in the same Railwa
 
 Every call opens with the AI and recording disclosure (see `lib/voice.ts`, `firstMessage`). The candidate can ask for a human at any time.
 
+### c1) Incoming calls: the candidate phones Ava
+
+No outgoing call is made, so Twilio's limits on outgoing calls don't apply. Set it up once:
+
+1. On the session page, turn on **Incoming calls** (passcode, auto-off after 2 hours), then click **Copy address**. Keep the address private: it contains a key.
+2. In ElevenLabs, open **Agents → Settings** and paste the address as the **conversation initiation webhook**.
+3. Open the agent "Ava" → **Security** tab → turn on **Fetch initiation client data from a webhook**. Keep the overrides for System prompt, First message and Language on.
+4. Check that the phone number is assigned to Ava (Phone numbers).
+5. Phone the number from your own phone, first without confirming a role (Ava should ask you to confirm on the page), then after confirming one.
+
+The address stays the same until `ELEVENLABS_API_KEY` or the domain changes. After either, copy it again.
+
+How it decides who gets an interview:
+
+| Caller | What happens |
+|---|---|
+| Confirmed the role and company on the candidate page, phones from the number they entered | Ava asks which role and company they're calling about. If both match, she asks for their agreement and starts. |
+| Confirmed, but the number is hidden or different, and nobody else is waiting to phone | Same, and Ava also checks their first name. She doesn't reveal the role, company or name. |
+| Hasn't confirmed, or the number is hidden and several people are waiting | No interview and no record. Ava asks them to confirm on the page first. |
+| Names a different role or company | No interview. Nothing is scored, the transcript isn't kept in Recorem, and they must confirm again. |
+| Says no to the AI or to recording | Same as above. ElevenLabs may still hold its own recording; delete it there. |
+| Incoming calls are off | Ava says no interview is open. |
+
+A confirmation lasts 30 minutes. It's cancelled if the role or company is edited, or the job is unpublished. Someone who has finished the interview can't phone again to replace it. The rules are in `lib/callin.ts` and `startInboundCall` in `lib/engine.ts`.
+
 ### c2) Video interview (expert or team interview)
 For software and AI/ML jobs, the candidate books "Video call with a senior engineer". After booking, their phone shows **Join video interview**.
 1. **LiveKit Cloud:** create a free project at cloud.livekit.io (the free tier is enough for demos). Under **Settings → Keys**, create a key.

@@ -223,7 +223,7 @@ export const STEPS: Record<string, StepType[]> = {
 };
 
 /* ---------------------------------------------------------- mock calls */
-const L = (pairs: [string, string][], gap = 6): Line[] => {
+export const L = (pairs: [string, string][], gap = 6): Line[] => {
   let t = 2;
   return pairs.map(([role, text]) => {
     const line = { role: role as "agent" | "user", text, t };

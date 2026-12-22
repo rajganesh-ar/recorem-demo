@@ -19,6 +19,10 @@ export interface Scenario {
   summary: string;
   devices: string;
   script: ScriptStep[];
+  /** Prepared for one real client: only their job is shown, under their name. */
+  client?: { name: string; user: string; initials: string };
+  /** Starting this demo also turns on incoming calls. */
+  phoneIn?: boolean;
 }
 
 export const SCENARIOS: Scenario[] = [
@@ -111,6 +115,27 @@ export const SCENARIOS: Scenario[] = [
     ],
   },
   {
+    id: "callin",
+    phoneIn: true,
+    title: "Client phones Ava: incoming interview",
+    minutes: 10,
+    icon: "ti-phone-incoming",
+    audience: "Clients who want to try it themselves, on any phone",
+    summary: "The client picks a job on their phone and confirms the role and company. Then they dial a US number, Ava checks the role with them, and the interview starts. The transcript and rubric fill in on your screen, then Recorem AI scores the call with quotes and a person decides.",
+    devices: "The client's phone and Laptop 1 (plus Laptop 2 for the review)",
+    script: [
+      { device: "Laptop 1", do: "Session page: Incoming calls turns on when you start this demo. Check it says On.", say: "You don't need an app or a login, just your phone." },
+      { device: "Mobile", do: "The client opens the Mobile link, taps a job, chooses \"I'll phone Ava\", enters their name and number, and ticks consent.", say: "Consent comes first. Nobody is recorded without agreeing." },
+      { device: "Mobile", do: "The client checks the role and company, ticks the box, and the number appears.", say: "They confirm exactly what they're calling about before they see the number." },
+      { device: "Laptop 1", page: "employer", do: "Employer console → the same job → Live calls.", say: "This is what the hiring team sees while you talk." },
+      { device: "Mobile", do: "The client phones the number from the same phone, and tells Ava the role and company.", say: "Ava says she's an AI and that the call is recorded. If the role doesn't match, there's no interview." },
+      { device: "Laptop 1", page: "employer", do: "Follow the live strip and the coverage list during the call.", say: "Every caller gets the same questions and the same rubric." },
+      { device: "Mobile", do: "When Ava says goodbye, the client hangs up.", say: "About seven minutes, at any time of day." },
+      { device: "Laptop 1", page: "employer", do: "Show the score and the quotes behind it.", say: "Every score is backed by the caller's own words." },
+      { device: "Laptop 2", do: "Review console: open the caller and read the evidence.", say: "Recorem AI recommends. A named person decides." },
+    ],
+  },
+  {
     id: "compliance",
     title: "Compliance guardrails: the builder says no",
     minutes: 6,
@@ -166,6 +191,28 @@ export const SCENARIOS: Scenario[] = [
       { device: "Presenter", do: "Open the presenter screen. The candidate applies within about 10 seconds.", say: "This is a simulated candidate; everything else is the real product flow." },
       { device: "Presenter", do: "Narrate the call, the skills check and the practical as they happen.", say: "Consent, disclosure, rubric scoring, integrity signals, assessor evidence." },
       { device: "Laptop 2", do: "When the practical is in, decide.", say: "The journey stops at a human every time." },
+    ],
+  },
+  {
+    id: "mintparkway",
+    client: { name: "Mint Parkway", user: "Mint Parkway · Hiring team", initials: "MP" },
+    phoneIn: true,
+    title: "Mint Parkway: ESP32 engineer phone interview",
+    minutes: 12,
+    icon: "ti-cpu",
+    audience: "Mint Parkway only (the job and screens carry their name)",
+    summary: "Their entry-level ESP32 and IoT role, published and ready. The client confirms the role and company on their phone, calls Ava, and answers six questions about buttons, alarms, ESP-NOW and Python. The score and quotes appear in the console.",
+    devices: "The client's phone and Laptop 1",
+    script: [
+      { device: "Laptop 1", page: "employer", do: "Employer console → Interview and assessment. Show the six questions and what a good answer covers.", say: "This is your ESP32 role. Every candidate gets the same six questions, and you can change any of them." },
+      { device: "Laptop 1", page: "employer", do: "Live calls → open Alex Moreno, then Jamie Ford (both marked sample).", say: "These two are made up, to show a strong interview next to one that needs a closer look." },
+      { device: "Mobile", do: "The client scans the Mobile code, taps the job, keeps \"I'll phone Ava\", enters their name and number, and ticks consent.", say: "Play the candidate yourself. Nobody is recorded without agreeing first." },
+      { device: "Mobile", do: "They check the role and company, tick the box, and the number appears.", say: "They confirm what they're calling about before they get the number." },
+      { device: "Mobile", do: "They phone the number and tell Ava: the ESP32 engineer job at Mint Parkway.", say: "Ava says she's an AI and that the call is recorded. If the role or company is wrong, she doesn't start." },
+      { device: "Laptop 1", page: "employer", do: "Live calls: follow the call and the coverage list.", say: "Your team can watch, or read it later." },
+      { device: "Laptop 1", page: "employer", do: "When the call ends, show the score and open the quotes.", say: "Each score is backed by the caller's own words. Recorem AI recommends; it never rejects anyone." },
+      { device: "Mobile", do: "The three-question skills check opens on the phone by itself.", say: "Three real situations: a bouncing button, telling boards apart, and a board that goes quiet." },
+      { device: "Laptop 1", page: "review", do: "Review console: open the client's record and read the evidence together.", say: "A named person decides, and pay is discussed at the final interview." },
     ],
   },
 ];

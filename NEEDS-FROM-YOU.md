@@ -20,6 +20,7 @@ Everything works without any of this, in simulated mode, and the screens label w
 | 7 | **ElevenLabs Starter, Agents** | elevenlabs.io | Create agent "Ava"; Security tab → allow overrides for System prompt, First message, Language; add Spanish | About $6/month, 75 min (about 10 demo calls) |
 | 8 | **Import the Twilio number into ElevenLabs** and assign it to Ava | ElevenLabs → Phone numbers | `ELEVENLABS_API_KEY`, `ELEVENLABS_AGENT_ID`, `ELEVENLABS_PHONE_NUMBER_ID` | – |
 | 9 | **Real calls in a meeting** | Session page → "Real calls for this session" → Turn on (asks for the demo passcode) | Optional `CALL_ALLOWLIST` for numbers that should always get real calls | – |
+| 9b | **Incoming calls** (the client phones Ava) | Session page → Incoming calls → Turn on → Copy address. Then ElevenLabs: paste it in Agents settings and turn on the webhook for Ava (SETUP.md, c1) | – | Same per-minute cost as other calls |
 | 10 | Optional webhook | ElevenLabs → post-call webhook `https://<name>.up.railway.app/api/webhooks/elevenlabs` | `ELEVENLABS_WEBHOOK_SECRET` | – |
 
 ## For the video interview step
@@ -38,10 +39,19 @@ Without it, the video step runs as simulated video, and everything else in it st
 
 Upgrading Twilio later removes step 2 and the country limit.
 
+## Client meeting flow: the client phones Ava
+
+Use this when outgoing calls aren't available. Do item 9b first.
+
+1. Publish the job, then turn on **Incoming calls** on the session page.
+2. The client scans the candidate QR code, picks the job, chooses **I'll phone Ava**, types their number and ticks consent.
+3. They check the role and company, tick the box, and the number appears.
+4. They phone from the same phone and tell Ava the role and company. If both match, the interview starts.
+
 ## Decisions only you can make
 
 1. **Who are the demo volunteers?** Each needs to agree to an AI call that is recorded. Add their numbers to item 9.
-2. **Which demos to show which client.** The session page has a demo library (8 demos). Suggested defaults:
+2. **Which demos to show which client.** The session page has a demo library (11 demos). Suggested defaults:
    - First meeting: "Full journey" (12 min).
    - Logistics clients: "Bilingual hiring" (8 min).
    - Legal, HR or enterprise buyers: "Compliance guardrails" (6 min).

@@ -3,10 +3,13 @@ import { after } from "next/server";
 import type { AssistPart, Candidate, DemoState, Job, Location, StepType, ProctorEnv, ProctorKind, ProctorPhase, ProctorRun, Step, VideoRun } from "./types";
 import { roomName } from "./video";
 import { KINDS, PHASE_LABEL, PK } from "./integrity";
-import { getState, mutate } from "./store";
+import { getState, inboundSessions, mutate } from "./store";
+import { CALL_IN_MINUTES, callInConfirmed, callInOpen } from "./callin";
 import { audit, newCandidate } from "./state";
 import { canCallReal, fetchConversation, normalisePhone, placeCall, voiceMode } from "./voice";
-import { mockScript, mkStep, sid } from "./seed";
+import { mkStep, sid } from "./seed";
+import { callScript } from "./mint";
+import { scenarioById } from "./scenarios";
 import { scoreCall, scoreVideoInterview } from "./ai";
 import { blocking, runChecks } from "./rules";
 import { autopilotDue, autopilotStep, jitterScore } from "./autopilot";
@@ -22,6 +25,9 @@ const findJ = (s: DemoState, id: string) => {
   return j;
 };
 
+/** Who the employer console acts as in this demo. */
+const employerUser = (s: DemoState) => (scenarioById(s.scenario).client ? `${scenarioById(s.scenario).client!.name} hiring team` : "Dana Ruiz");
+
 /* ---------------------------------------------------------------- calls */
 
 async function startCall(code: string, candidateId: string, actor: string) {
@@ -33,7 +39,7 @@ async function startCall(code: string, candidateId: string, actor: string) {
     const c = findC(s, candidateId);
     if (["dialling", "in-progress", "processing"].includes(c.call.status)) return false;
     job = findJ(s, c.jobId);
-    c.call = { ...c.call, status: "dialling", mode: "mock", startedAt: Date.now(), endedAt: null, transcript: [], script: [], error: null, summary: "", conversationId: null, callSid: null, lastPolledAt: 0 };
+    c.call = { ...c.call, status: "dialling", mode: "mock", startedAt: Date.now(), endedAt: null, transcript: [], script: [], error: null, summary: "", conversationId: null, callSid: null, lastPolledAt: 0, direction: "outbound" };
     c.callScore = null;
     c.scoreStatus = "none";
     c.stage = "calling";
@@ -53,24 +59,74 @@ async function startCall(code: string, candidateId: string, actor: string) {
         audit(s, "Recorem", `Ava is dialling ${c.phoneMasked}`, { candidateId });
       });
     } catch (e) {
-      // Keep provider details in the server log only. Fall back to a simulated call so the journey continues.
+      // Keep provider details in the server log only. Never fall back to a simulated call here: its scripted
+      // answers would be saved and scored as this person's own.
       console.error("[call] real call failed:", (e as Error).message);
       const notAllowed = /not allowed|unverified|permission/i.test((e as Error).message);
       await mutate(code, (s) => {
         const c = findC(s, candidateId);
-        const j = findJ(s, c.jobId);
-        c.call = { ...c.call, status: "in-progress", mode: "mock", error: null, startedAt: Date.now() + 3000, script: mockScript(j.slug === "custom" ? "cna" : j.slug, c.name, j.title, j.employer, c.language) };
-        audit(s, "Recorem", `The real call to ${c.phoneMasked} couldn't be placed (${notAllowed ? "this number isn't approved for calls" : "the phone service didn't accept it"}). Running a simulated call instead.`, { candidateId });
+        c.call = { ...c.call, status: "failed", mode: "real", endedAt: Date.now(), error: "The phone service couldn't place this call, so no interview took place. This doesn't affect the application." };
+        c.stage = "applied";
+        audit(s, "Recorem", `The call to ${c.phoneMasked} couldn't be placed (${notAllowed ? "the phone account isn't allowed to call this number" : "the phone service didn't accept it"}). No interview took place.`, { candidateId });
       });
     }
   } else {
     await mutate(code, (s) => {
       const c = findC(s, candidateId);
       const j = findJ(s, c.jobId);
-      c.call = { ...c.call, status: "in-progress", mode: "mock", startedAt: Date.now() + 3000, script: mockScript(j.slug === "custom" ? "cna" : j.slug, c.name, j.title, j.employer, c.language) };
+      c.call = { ...c.call, status: "in-progress", mode: "mock", startedAt: Date.now() + 3000, script: callScript(j, c.name, c.language) };
       audit(s, "Recorem", `Simulated call (${voiceMode === "real" ? "real calls are off for this session and the number is not on the allowlist" : "voice keys not configured"})`, { candidateId });
     });
   }
+}
+
+/** Why this job can't take incoming calls yet, or null if it can. Same checks as publishing. */
+export function callInProblem(j: Job | undefined): string | null {
+  if (!j) return "Choose a job first";
+  const b = blocking(runChecks(j, j.steps));
+  if (b.length) return `Fix ${b.length} blocking issue(s) in the workflow first`;
+  if (!j.steps.some((x) => x.type === "ai_call")) return "Add the AI phone interview step first";
+  if (!j.blueprint?.competencies.some((c) => c.question.trim())) return "Add at least one phone interview question first";
+  return null;
+}
+
+const LIVE_CALL = ["dialling", "in-progress"];
+
+/** This candidate confirmed the role and company, the job still takes calls, and they haven't been interviewed yet. */
+function readyToCall(s: DemoState, c: Candidate) {
+  const j = s.jobs.find((x) => x.id === c.jobId);
+  return !!j && j.status === "published" && !callInProblem(j) && callInConfirmed(s, c, j) && !c.decision && !c.offerAt && !c.callScore && ["none", "failed", ...LIVE_CALL].includes(c.call.status);
+}
+
+/**
+ * Someone phoned Ava. They only get an interview if they confirmed a role and company on the page:
+ * 1. their number matches a confirmation: that job (the latest, if they confirmed more than one);
+ * 2. number hidden or different, but exactly one person is waiting to phone: that job, and Ava checks the name too;
+ * 3. otherwise no interview and no record. `tick` then follows the call.
+ */
+export async function startInboundCall(a: { callerId: string; conversationId: string; callSid: string | null }): Promise<{ job: Job; c: Candidate; knownNumber: boolean } | "closed" | "unconfirmed"> {
+  const sessions = await inboundSessions();
+  if (!sessions.length) return "closed";
+  const phone = normalisePhone(a.callerId);
+  const ready = sessions.flatMap((s) => s.candidates.filter((c) => readyToCall(s, c)).map((c) => ({ code: s.code, c })));
+  const mine = ready.filter((r) => r.c.phone === phone).sort((x, y) => y.c.callIn!.confirmedAt! - x.c.callIn!.confirmedAt!)[0];
+  const waiting = ready.filter((r) => !LIVE_CALL.includes(r.c.call.status));
+  const hit = mine ?? (waiting.length === 1 ? waiting[0] : undefined);
+  if (!hit) return "unconfirmed";
+  let job!: Job;
+  let cand = null as Candidate | null;
+  await mutate(hit.code, (s) => {
+    cand = null;
+    const c = findC(s, hit.c.id);
+    if (!readyToCall(s, c) || (!mine && LIVE_CALL.includes(c.call.status))) return false; // changed since we looked
+    job = findJ(s, c.jobId);
+    c.call = { ...c.call, status: "dialling", mode: "real", direction: "inbound", startedAt: Date.now(), endedAt: null, durationSecs: null, transcript: [], script: [], error: null, summary: "", conversationId: a.conversationId, callSid: a.callSid, lastPolledAt: 0 };
+    c.scoreStatus = "none";
+    c.stage = "calling";
+    cand = structuredClone(c);
+    audit(s, "Candidate", `${c.name} phoned Ava${mine ? "" : " from a different or hidden number, so she checks their name too"}. She asks which role and company they're calling about before the interview.`, { candidateId: c.id, jobId: job.id });
+  });
+  return cand ? { job, c: cand, knownNumber: !!mine } : "unconfirmed";
 }
 
 /** Advance calls (poll ElevenLabs / finish simulated calls) and kick off scoring. Called on every state read. */
@@ -94,9 +150,9 @@ export async function tick(code: string): Promise<DemoState | null> {
       .filter((c) => c.call.mode === "real" && c.call.conversationId && ["dialling", "in-progress", "processing"].includes(c.call.status) && now - c.call.lastPolledAt > 2500)
       .map(async (c) => {
         try {
-          polled[c.id] = await fetchConversation(c.call.conversationId!);
+          polled[c.call.conversationId!] = await fetchConversation(c.call.conversationId!);
         } catch (e) {
-          polled[c.id] = e as Error;
+          polled[c.call.conversationId!] = e as Error;
         }
       }),
   );
@@ -115,14 +171,22 @@ export async function tick(code: string): Promise<DemoState | null> {
           changed = true;
         }
       }
-      const p = polled[c.id];
+      const p = polled[c.call.conversationId ?? ""];
       if (p && c.call.mode === "real") {
         changed = true;
         c.call.lastPolledAt = Date.now();
-        if (!(p instanceof Error)) {
+        const inbound = c.call.direction === "inbound";
+        if (p instanceof Error) {
+          // The caller hung up before the voice service opened the conversation.
+          if (inbound && c.call.status === "dialling" && Date.now() - (c.call.startedAt ?? 0) > 120_000) {
+            c.call = { ...c.call, status: "failed", endedAt: Date.now(), error: "The call ended before the interview started." };
+            c.stage = "applied";
+            audit(st, "Recorem", `The call from ${c.name} ended before the interview started.`, { candidateId: c.id });
+          }
+        } else {
           const was = c.call.status;
           c.call = { ...c.call, ...p, transcript: p.transcript?.length ? p.transcript : c.call.transcript };
-          if (p.status === "in-progress" && was === "dialling") audit(st, "Recorem", `${c.name} answered. Ava disclosed AI and recording.`, { candidateId: c.id });
+          if (p.status === "in-progress" && was === "dialling") audit(st, "Recorem", `${c.name} ${inbound ? "is on the line" : "answered"}. Ava disclosed AI and recording.`, { candidateId: c.id });
           if (p.status === "done") {
             c.call.endedAt = Date.now();
             c.stage = "interviewed";
@@ -131,7 +195,7 @@ export async function tick(code: string): Promise<DemoState | null> {
           }
           if (p.status === "failed") {
             c.stage = "applied";
-            audit(st, "Recorem", `Call to ${c.name} failed: ${p.error}`, { candidateId: c.id });
+            audit(st, "Recorem", `Call ${inbound ? "from" : "to"} ${c.name} failed: ${p.error}`, { candidateId: c.id });
           }
         }
       }
@@ -159,6 +223,21 @@ async function runScoring(code: string, candidateId: string) {
     if (c.auto && score.by === "mock") score = jitterScore(score, c.auto.n);
     await mutate(code, (st) => {
       const cc = findC(st, candidateId);
+      if (cc.call.conversationId !== c.call.conversationId) return false; // they phoned again while this was being scored
+      if (cc.call.direction === "inbound" && score.outcome && score.outcome !== "interviewed") {
+        // Wrong role, no agreement, or hung up first: nothing is scored and we don't keep their words.
+        const why = {
+          wrong_role: "The role or company given on the call didn't match the one confirmed on the page, so no interview took place.",
+          declined: "The interview didn't go ahead because the caller didn't agree to it.",
+          ended_early: "The call ended before the first interview question was answered.",
+        }[score.outcome];
+        cc.call = { ...cc.call, status: "failed", transcript: [], summary: "", error: `${why} Nothing was scored, and it doesn't affect the application.` };
+        if (cc.callIn && score.outcome !== "ended_early") cc.callIn.confirmedAt = null; // confirm again before the next call
+        cc.scoreStatus = "none";
+        cc.stage = "applied";
+        audit(st, "Recorem", `${cc.name}: ${why} Nothing was scored and the transcript wasn't kept.`, { candidateId });
+        return;
+      }
       cc.callScore = score;
       cc.scoreStatus = "done";
       if (cc.stage === "interviewed") cc.stage = "assessment";
@@ -232,7 +311,9 @@ export type Action =
   | { type: "job.publish"; jobId: string; actor?: string }
   | { type: "job.unpublish"; jobId: string }
   | { type: "job.new"; jd: string; manual?: { title: string; employer: string; location: Location; pay: string } }
-  | { type: "apply"; jobId: string; name: string; phone: string; language: "en" | "es"; consent: boolean; training?: boolean }
+  | { type: "apply"; jobId: string; name: string; phone: string; language: "en" | "es"; consent: boolean; training?: boolean; callIn?: boolean }
+  | { type: "callin.confirm"; candidateId: string; title: string; employer: string }
+  | { type: "callin.cancel"; candidateId: string }
   | { type: "call.start"; candidateId: string; actor?: string }
   | { type: "call.end"; candidateId: string }
   | { type: "score.retry"; candidateId: string }
@@ -283,8 +364,8 @@ export async function act(code: string, a: Action): Promise<{ ok: true; candidat
         if (a.patch.location) audit(s, "Employer", `Location set to ${a.patch.location}; rules pack updated`, { jobId: j.id });
         if (a.edit) {
           j.editedAt = Date.now();
-          j.editedBy = "Dana Ruiz";
-          audit(s, "Employer", `Dana Ruiz ${a.edit} for ${j.title}${j.status === "published" ? " (applies to new applicants)" : ""}`, { jobId: j.id });
+          j.editedBy = employerUser(s);
+          audit(s, "Employer", `${employerUser(s)} ${a.edit} for ${j.title}${j.status === "published" ? " (applies to new applicants)" : ""}`, { jobId: j.id });
         }
       });
       return { ok: true };
@@ -306,8 +387,8 @@ export async function act(code: string, a: Action): Promise<{ ok: true; candidat
         }
         if (!what.length) return;
         j.editedAt = Date.now();
-        j.editedBy = "Dana Ruiz";
-        audit(s, "Employer", `Dana Ruiz added ${what.join(" and ")} suggested by Recorem AI to ${j.title}`, { jobId: j.id });
+        j.editedBy = employerUser(s);
+        audit(s, "Employer", `${employerUser(s)} added ${what.join(" and ")} suggested by Recorem AI to ${j.title}`, { jobId: j.id });
       });
       return { ok: true };
     case "job.assistClear":
@@ -354,9 +435,9 @@ export async function act(code: string, a: Action): Promise<{ ok: true; candidat
           steps: m ? (["consent", "ai_call", "assessment", "human_review", "offer"] as StepType[]).map(mkStep) : [],
           blueprint: m ? { persona: "Ava", languages: ["en"], minutes: 7, competencies: [] } : null,
           assessment: m ? { intro: "A few short work scenarios. There's no time pressure; pick the best answer.", minutes: 8, questions: [], practical: { title: "Hands-on check", where: "Partner test centre", checklist: [] }, accommodationNote: "Need more time, a reader or another format? Ask, and it won't count against you." } : null,
-          autoCall: true, publishedAt: null, editedAt: m ? Date.now() : null, editedBy: m ? "Dana Ruiz" : null,
+          autoCall: true, publishedAt: null, editedAt: m ? Date.now() : null, editedBy: m ? employerUser(s) : null,
         });
-        if (m) audit(s, "Employer", `Dana Ruiz created “${m.title || "New job"}” by hand, with a starter workflow`, { jobId: id });
+        if (m) audit(s, "Employer", `${employerUser(s)} created “${m.title || "New job"}” by hand, with a starter workflow`, { jobId: id });
       });
       return { ok: true, jobId: id };
     }
@@ -370,14 +451,40 @@ export async function act(code: string, a: Action): Promise<{ ok: true; candidat
         if (j.status !== "published") throw new Error("This job is not open");
         const c = newCandidate(j, a.name.trim(), normalisePhone(a.phone), a.language);
         c.consentTraining = !!a.training;
+        if (a.callIn) {
+          if (!callInOpen(s) || callInProblem(j)) throw new Error("This job isn't taking phone calls right now");
+          c.callIn = { title: j.title, employer: j.employer, confirmedAt: null, until: 0 };
+        }
         cid = c.id;
         s.candidates.unshift(c);
-        auto = j.autoCall && j.steps.some((x) => x.type === "ai_call");
-        audit(s, "Candidate", `${c.name} applied for ${j.title}. Consent to AI call given (box ticked by candidate). Recorem AI training: ${c.consentTraining ? "opted in" : "not opted in"}.`, { candidateId: c.id, jobId: j.id });
+        auto = !a.callIn && j.autoCall && j.steps.some((x) => x.type === "ai_call");
+        audit(s, "Candidate", `${c.name} applied for ${j.title}. Consent to AI ${a.callIn ? "phone interview" : "call"} given (box ticked by candidate). Recorem AI training: ${c.consentTraining ? "opted in" : "not opted in"}.`, { candidateId: c.id, jobId: j.id });
       });
       if (auto) after(() => startCall(code, cid, "Recorem (auto-dial)"));
       return { ok: true, candidateId: cid };
     }
+    case "callin.confirm":
+      await mutate(code, (s) => {
+        const c = findC(s, a.candidateId);
+        const j = findJ(s, c.jobId);
+        if (!callInOpen(s) || j.status !== "published" || callInProblem(j)) throw new Error("This job isn't taking phone calls right now");
+        if (c.decision || c.offerAt || c.callScore || !["none", "failed"].includes(c.call.status)) throw new Error("You already have a phone interview for this job");
+        // They must have seen the role and company as they are now.
+        if (a.title !== j.title || a.employer !== j.employer) throw new Error("The job details just changed. Check the role and company again.");
+        c.callIn = { title: j.title, employer: j.employer, confirmedAt: Date.now(), until: Math.min(Date.now() + CALL_IN_MINUTES * 60_000, s.inbound!.until) };
+        audit(s, "Candidate", `${c.name} confirmed on the page: calling about ${j.title} at ${j.employer}`, { candidateId: c.id, jobId: j.id });
+      });
+      return { ok: true };
+    case "callin.cancel": // wrong role: take back this application so they can choose another
+      await mutate(code, (s) => {
+        const c = findC(s, a.candidateId);
+        if (LIVE_CALL.includes(c.call.status)) throw new Error("You're on a call with Ava");
+        if (!c.callIn) return false;
+        c.callIn = null;
+        if (!c.call.startedAt) s.candidates = s.candidates.filter((x) => x.id !== c.id); // never called: nothing to keep
+        audit(s, "Candidate", `${c.name} went back to choose a different role`, { jobId: c.jobId });
+      });
+      return { ok: true };
     case "call.start":
       await startCall(code, a.candidateId, a.actor ?? "Employer");
       return { ok: true };
