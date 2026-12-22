@@ -41,7 +41,8 @@ export function ruleFindings(job: Job, part: AssistPart): AiFinding[] {
   if (part === "interview") {
     const comps = job.blueprint?.competencies ?? [];
     if (comps.length < 4) out.push({ level: "improve", where: "Phone interview", issue: `Only ${comps.length} interview area${comps.length === 1 ? "" : "s"}.`, fix: "Use 5–6 areas so the score rests on enough evidence.", source: "rules" });
-    if (comps.length > 8) out.push({ level: "improve", where: "Phone interview", issue: "More than 8 areas will not fit in a 7-minute call.", fix: "Keep the 6 that matter most.", source: "rules" });
+    const mins = job.blueprint?.minutes ?? 7, fits = Math.max(8, Math.round(mins * 1.25));
+    if (comps.length > fits) out.push({ level: "improve", where: "Phone interview", issue: `More than ${fits} questions will not fit in a ${mins}-minute call.`, fix: "Keep the ones that matter most.", source: "rules" });
     const seen = new Set<string>();
     comps.forEach((c, i) => {
       const w = `Question ${i + 1}`;

@@ -140,7 +140,7 @@ function story(s: DemoState, c?: Candidate) {
     return [
       { t: "Candidate applies and consents", d: "One-minute form on the phone. The consent box starts unticked.", device: "Mobile", icon: "ti-device-mobile", done: !!c },
       { t: "Role and company confirmed", d: "The number only appears once they confirm what they're calling about.", device: "Mobile", icon: "ti-checkbox", done: !!c?.callIn?.confirmedAt || c?.call.status === "done" },
-      { t: "Phone interview with Ava", d: "AI and recording disclosed. Six ESP32 questions, scored on a rubric.", device: "Mobile · phone call", icon: "ti-phone-call", done: c?.call.status === "done" },
+      { t: "Phone interview with Ava", d: "AI and recording disclosed. 15 questions on electronics and the ESP32, scored on a rubric.", device: "Mobile · phone call", icon: "ti-phone-call", done: c?.call.status === "done" },
       { t: "Skills check", d: "Three real situations: a bouncing button, telling boards apart, a silent board.", device: "Mobile", icon: "ti-checklist", done: !!c?.assessment.submittedAt },
       { t: "Hands-on interview with an engineer", d: "A small panic-button build, scored against a shared checklist.", device: "iPad · interviewer", icon: "ti-cpu", done: !!c?.practical?.submittedAt },
       { t: "A human decides", d: "All evidence side by side. AI never rejects.", device: "Laptop 1 · Reviewer", icon: "ti-user-check", done: !!c?.decision },

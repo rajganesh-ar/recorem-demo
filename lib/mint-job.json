@@ -17,8 +17,8 @@
     },
     {
       "type": "ai_call",
-      "name": "7-minute phone interview with Ava",
-      "detail": "Ava asks six questions on the candidate's own work, GPIO, alarm logic, ESP-NOW, offline detection, and serial-to-Python links, and records the answers for human reviewers."
+      "name": "Phone interview with Ava (about 12 minutes)",
+      "detail": "Ava asks 15 questions: three general ones, basic electronics, ESP32, and the candidate's own ESP32 project. About 12 minutes. A person reviews the answers."
     },
     {
       "type": "assessment",
@@ -52,7 +52,7 @@
     }
   ],
   "blueprint": {
-    "minutes": 7,
+    "minutes": 12,
     "persona": "Ava",
     "languages": [
       "en"
@@ -60,39 +60,93 @@
     "competencies": [
       {
         "id": "c1",
-        "name": "Own work",
-        "lookFor": "Names a real project, clearly separates their own work from teammates' work or tutorials, explains how it worked, and describes one problem they solved.",
-        "question": "Tell me about something you built with a microcontroller or in code, and which part was yours?"
+        "name": "About you",
+        "question": "Can you tell me about yourself?",
+        "lookFor": "A short summary of their studies, work or projects that relate to electronics or programming. Personal details don't count for or against them."
       },
       {
         "id": "c2",
-        "name": "Buttons and GPIO",
-        "lookFor": "Names contact bounce, suggests INPUT_PULLUP or a proper pull resistor, and describes software debouncing with a short time window using millis() rather than long blocking delays.",
-        "question": "A button on an ESP32 sometimes registers two presses, so what is happening and how would you fix it?"
+        "name": "Motivation",
+        "question": "Why do you want this role?",
+        "lookFor": "A specific reason linked to embedded electronics, the work at Mint Parkway or what they want to learn."
       },
       {
         "id": "c3",
-        "name": "Alarm logic",
-        "lookFor": "Says the alarm latches and stays on after release, and only a deliberate reset clears it, ideally an acknowledged reset at the master; may mention state machines or avoiding false clears.",
-        "question": "Someone presses a panic button and lets go, so what should the system do, and what clears the alarm?"
+        "name": "Strengths",
+        "question": "What are your strengths?",
+        "lookFor": "One or two strengths useful for electronics or programming work, with a real example."
       },
       {
         "id": "c4",
-        "name": "Wireless",
-        "lookFor": "Uses the sender MAC address or a registered peer ID, mentions send callbacks or acknowledgements, retries, and sequence numbers to spot lost or duplicate messages.",
-        "question": "Three boards send messages to one master over ESP-NOW, so how does the master know who sent what, and what happens if a message is lost?"
+        "name": "Voltage, current, resistance",
+        "question": "What are voltage, current and resistance?",
+        "lookFor": "Voltage is the electrical push between two points (volts), current is the flow of charge (amps), and resistance is how much a part opposes that flow (ohms)."
       },
       {
         "id": "c5",
-        "name": "Offline boards",
-        "lookFor": "Suggests regular heartbeat messages and a timeout on the master that marks the board offline with a last-seen time, so offline is shown clearly and differently from 'OK' or 'alarm'.",
-        "question": "One board loses power, so what should the dashboard show, and how would you detect it?"
+        "name": "Ohm's law",
+        "question": "What is Ohm's law?",
+        "lookFor": "States V = I × R, or says that current rises with voltage and falls with resistance, ideally with a small worked example."
       },
       {
         "id": "c6",
-        "name": "ESP32 to computer",
-        "lookFor": "Proposes one JSON message per line over USB serial, read in Python with PySerial on a background thread or loop, parsed safely, and used to update a Tkinter or PySide6 UI, with some handling of bad lines or a disconnected port.",
-        "question": "How would you get live status from the master ESP32 into a Python program?"
+        "name": "LED resistor",
+        "question": "Why does an LED need a resistor?",
+        "lookFor": "An LED doesn't limit its own current, so a resistor in series keeps the current at a safe level and protects the LED and the ESP32 pin."
+      },
+      {
+        "id": "c7",
+        "name": "Series and parallel",
+        "question": "What is the difference between series and parallel connections?",
+        "lookFor": "Series: one path, the same current, and the voltage is shared. Parallel: separate branches, the same voltage, and the current is shared."
+      },
+      {
+        "id": "c8",
+        "name": "Transistor switch",
+        "question": "How does a transistor work as a switch?",
+        "lookFor": "A small signal at the base or gate turns a larger load current on or off, for example to drive a buzzer that a pin can't power directly. May mention a base resistor."
+      },
+      {
+        "id": "c9",
+        "name": "Multimeter",
+        "question": "How do you use a multimeter to check voltage and continuity?",
+        "lookFor": "Voltage: set it to DC volts and measure across two points with the power on. Continuity: power off, continuity mode, and a beep means the two points are connected."
+      },
+      {
+        "id": "c10",
+        "name": "GPIO pin",
+        "question": "What is a GPIO pin?",
+        "lookFor": "A general-purpose pin that the program sets as an input or an output, for example to read a button or drive an LED. On the ESP32 it works at 3.3 V."
+      },
+      {
+        "id": "c11",
+        "name": "Push button",
+        "question": "How do you read a push button using INPUT_PULLUP?",
+        "lookFor": "The button goes between the pin and ground, the pin mode is INPUT_PULLUP, and it reads HIGH when released and LOW when pressed. May mention debouncing."
+      },
+      {
+        "id": "c12",
+        "name": "ESP-NOW",
+        "question": "What is ESP-NOW?",
+        "lookFor": "A way for ESP32 boards to send short wireless messages directly to each other without a Wi-Fi router, using each board's MAC address."
+      },
+      {
+        "id": "c13",
+        "name": "OLED over I2C",
+        "question": "How do you connect an OLED display using the I2C protocol?",
+        "lookFor": "SDA and SCL go to the ESP32's I2C pins (often GPIO 21 and 22), plus 3.3 V and ground. Uses a display library and the right address, often 0x3C."
+      },
+      {
+        "id": "c14",
+        "name": "UART serial",
+        "question": "What is UART serial communication?",
+        "lookFor": "A serial link with TX and RX crossed over, a shared ground and the same baud rate on both sides, with no clock wire. May mention the USB serial monitor."
+      },
+      {
+        "id": "c15",
+        "name": "ESP32 project",
+        "question": "Can you share your experience of building a project with an ESP32?",
+        "lookFor": "Names a real project, says which part was their own work, explains how it worked, and describes a problem they solved."
       }
     ]
   },
@@ -122,7 +176,7 @@
           "Add delay(2000) after every loop so the button is read less often",
           "Power the button from 5V so the signal is stronger"
         ],
-        "competency": "Buttons and GPIO",
+        "competency": "Push button",
         "answerIndex": 0
       },
       {
@@ -135,7 +189,7 @@
           "Give every unit a different Wi-Fi password",
           "Make each unit wait a different number of seconds before sending"
         ],
-        "competency": "Wireless",
+        "competency": "ESP-NOW",
         "answerIndex": 1
       },
       {
@@ -148,7 +202,7 @@
           "Have each unit send a heartbeat every few seconds, and have the master mark a unit 'offline' if no heartbeat arrives within a set timeout",
           "Restart the master every hour"
         ],
-        "competency": "Offline boards",
+        "competency": "ESP-NOW",
         "answerIndex": 2
       }
     ],

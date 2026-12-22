@@ -10,8 +10,8 @@ import { scenarioById } from "@/lib/scenarios";
 import { callInConfirmed, callInOpen, fmtUs, realCallsOn } from "@/lib/callin";
 
 const T = {
-  en: { consentIn: "I agree to a 7-minute phone interview with Recorem's AI interviewer, Ava. The call is recorded and transcribed. A person reviews every decision, and I can ask for a human at any time.", jobs: "Open jobs", apply: "Apply", name: "Full name", phone: "Mobile number", consent: "I agree that Recorem's AI interviewer, Ava, may call me now for a 7-minute interview. The call is recorded and transcribed. A person reviews every decision, and I can ask for a human at any time.", calling: "Ava from Recorem is calling you now", answer: "Answer your phone. Ava will introduce herself as an AI and ask if it's a good time." },
-  es: { consentIn: "Acepto una entrevista telefónica de 7 minutos con Ava, la entrevistadora de IA de Recorem. La llamada se graba y se transcribe. Una persona revisa cada decisión y puedo pedir hablar con una persona en cualquier momento.", jobs: "Empleos", apply: "Aplicar", name: "Nombre completo", phone: "Número de celular", consent: "Acepto que Ava, la entrevistadora de IA de Recorem, me llame ahora para una entrevista de 7 minutos. La llamada se graba y se transcribe. Una persona revisa cada decisión y puedo pedir hablar con una persona en cualquier momento.", calling: "Ava de Recorem te está llamando", answer: "Contesta tu teléfono. Ava se presentará como IA y te preguntará si es buen momento." },
+  en: { consentIn: "I agree to a phone interview of about {min} minutes with Recorem's AI interviewer, Ava. The call is recorded and transcribed. A person reviews every decision, and I can ask for a human at any time.", jobs: "Open jobs", apply: "Apply", name: "Full name", phone: "Mobile number", consent: "I agree that Recorem's AI interviewer, Ava, may call me now for an interview of about {min} minutes. The call is recorded and transcribed. A person reviews every decision, and I can ask for a human at any time.", calling: "Ava from Recorem is calling you now", answer: "Answer your phone. Ava will introduce herself as an AI and ask if it's a good time." },
+  es: { consentIn: "Acepto una entrevista telefónica de unos {min} minutos con Ava, la entrevistadora de IA de Recorem. La llamada se graba y se transcribe. Una persona revisa cada decisión y puedo pedir hablar con una persona en cualquier momento.", jobs: "Empleos", apply: "Aplicar", name: "Nombre completo", phone: "Número de celular", consent: "Acepto que Ava, la entrevistadora de IA de Recorem, me llame ahora para una entrevista de unos {min} minutos. La llamada se graba y se transcribe. Una persona revisa cada decisión y puedo pedir hablar con una persona en cualquier momento.", calling: "Ava de Recorem te está llamando", answer: "Contesta tu teléfono. Ava se presentará como IA y te preguntará si es buen momento." },
 };
 
 export default function CandidatePage({ params }: { params: Promise<{ code: string }> }) {
@@ -236,7 +236,7 @@ function Apply({ job, back, canPhone, canBeCalled, submit }: { job: Job; back: (
       )}
       <label className="consent">
         <input type="checkbox" checked={ok} onChange={(e) => setOk(e.target.checked)} />
-        <span>{callIn ? t.consentIn : t.consent}</span>
+        <span>{(callIn ? t.consentIn : t.consent).replace("{min}", String(job.blueprint?.minutes ?? 7))}</span>
       </label>
       <label className="consent" style={{ marginTop: 0 }}>
         <input type="checkbox" checked={train} onChange={(e) => setTrain(e.target.checked)} />

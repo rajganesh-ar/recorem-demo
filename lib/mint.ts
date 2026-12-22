@@ -23,22 +23,40 @@ export function mintJob(): Job {
   };
 }
 
-/** Scripted answers for simulated calls and samples, so they talk about ESP32 boards. [answer to question 1..6] */
+/** Scripted answers for simulated calls and samples, one per interview question, in order. */
 const STRONG = [
-  "I built a greenhouse monitor with two ESP32 boards. My friend did the case; I did the wiring and all the firmware. It kept resetting, and I traced that to the Wi-Fi drawing more current than my supply could give.",
-  "The contacts bounce, so one press looks like several. I'd use INPUT_PULLUP and only accept a change once the pin has been steady for about thirty milliseconds, using millis so nothing blocks.",
-  "The alarm should stay on after they let go. Only a deliberate reset clears it, and the master confirms the reset so every board agrees.",
-  "The receive callback gives the sender's MAC address, so I match it to a list of boards. I'd number each message, wait for an acknowledgement and send again if it doesn't come.",
-  "It should say offline, not normal. Each board sends a heartbeat every couple of seconds, and if the master misses a few it marks that board offline with the time it was last seen.",
-  "One line of JSON per message over USB serial. Python reads it with PySerial in a background thread, skips a broken line, and updates the window.",
+  "I finished a diploma in electronics last year. Since then I've been building small ESP32 projects at home and fixing audio gear for a local shop.",
+  "I want to work on real boards, not just kits. Mint Parkway builds LED and IoT products and installs them, so I'd see a design all the way through.",
+  "I'm patient with faults. On my last board I found a cold solder joint by checking one section at a time instead of guessing.",
+  "Voltage is the push between two points, in volts. Current is how much charge flows, in amps. Resistance is how hard it is for current to flow, in ohms.",
+  "Voltage equals current times resistance. So 3.3 volts across 330 ohms gives about 10 milliamps.",
+  "An LED won't limit its own current. The resistor keeps it at a safe level, so you don't burn out the LED or overload the pin.",
+  "In series there's one path, so the current is the same and the voltage is shared. In parallel each branch gets the full voltage and the current splits.",
+  "A small current into the base lets a bigger current flow through the load. I use one for a buzzer, with a resistor on the base.",
+  "For voltage I pick DC volts and measure across the part with the power on. For continuity I turn the power off and listen for the beep.",
+  "It's a general-purpose pin. In code I set it as an input for a button or an output for an LED, and on the ESP32 it's 3.3 volts.",
+  "The button goes from the pin to ground. With INPUT_PULLUP it reads high normally and low when pressed, and I debounce it for about 30 milliseconds.",
+  "It lets ESP32 boards send short messages straight to each other without a router. You add the other board by its MAC address.",
+  "SDA to GPIO 21, SCL to 22, then 3.3 volts and ground. I use the SSD1306 library, and the address is usually 0x3C.",
+  "It's serial over two wires, TX to RX each way, with a common ground. Both sides need the same baud rate, like 115200.",
+  "I built a greenhouse monitor with two ESP32 boards. My friend did the case; I did the wiring and firmware. It kept resetting, and I traced that to a weak power supply.",
 ];
 const PARTIAL = [
+  "I'm studying electronics and I like making things. I've done a few projects from online courses.",
+  "I want to learn more about the ESP32 and get some real work experience.",
+  "I learn quickly and I work hard.",
+  "Voltage is the power supply, current is what flows in the wire, and resistance slows it down.",
+  "It's V equals I times R.",
+  "So the LED doesn't burn.",
+  "Series is one after another. Parallel is side by side.",
+  "It turns on when you give it a signal. I've used one but I followed the diagram.",
+  "You put the two probes on it and read the voltage. For continuity it makes a beep.",
+  "It's a pin you can use for input or output in the code.",
+  "I set the pin to INPUT_PULLUP and use digitalRead. I think it gives a one when you press it.",
+  "I've heard of it. I think it's a type of Wi-Fi for the ESP32.",
+  "You connect SDA and SCL and the power. I used a library from the course.",
+  "It's how the board talks to the computer over USB, like the serial monitor.",
   "I followed a course and made a weather station with an ESP32. I changed the code so it showed the temperature on a small screen.",
-  "I think it's noise on the button. I'd add a delay after reading it.",
-  "The alarm keeps going until someone presses reset.",
-  "Each board could put its name in the message. If one gets lost, maybe send it twice.",
-  "The dashboard would stop updating for that board, so you'd notice.",
-  "I'd print the values over USB and read them in Python with PySerial.",
 ];
 
 export function mintScript(name: string, answers = STRONG): Line[] {
@@ -89,22 +107,22 @@ export function mintSamples(job: Job, now = Date.now()): { candidates: Candidate
   };
 
   const right = job.assessment!.questions.map((q) => q.answerIndex);
-  const a = make("Alex Moreno", "+12125550181", 26, STRONG, [4, 3, 4, 3, 4, 3], {
-    summary: "Explains their own ESP32 project clearly and gives practical answers on debouncing, latched alarms and heartbeats.",
-    strengths: ["You explained which part of the project was yours.", "You treat a silent board as offline, not as safe."],
-    growth: ["Say more about how you'd test lost and duplicate messages."],
-    rationale: "Clear evidence in all six areas, with a real example for the first.",
+  const a = make("Alex Moreno", "+12125550181", 26, STRONG, [4, 4, 3, 4, 4, 3, 4, 3, 3, 4, 4, 3, 3, 3, 4], {
+    summary: "Explains the basics correctly, with practical examples for the multimeter, the push button and their own ESP32 project.",
+    strengths: ["You explained which part of the project was yours.", "You used real values, such as 3.3 volts across 330 ohms."],
+    growth: ["Say more about how you'd check that an ESP-NOW message arrived."],
+    rationale: "Clear evidence in all 15 areas, with a real project to back it up.",
   }, right);
   a.c.booking = { centre: "Mint Parkway office, Woodside", slot: new Date(a.t0 + 20 * H).toLocaleString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit" }), code: "SMINT1", checkedInAt: a.t0 + 20 * H, idPhoto: null };
   a.c.practical = { items: job.assessment!.practical.checklist.map((label) => ({ label, ok: true })), notes: "Built it in one sitting and explained each step. Tested by unplugging a board.", photo: null, assessor: "Sample engineer (fictional)", passed: true, submittedAt: a.t0 + 21 * H };
   a.c.stage = "practical_done";
   a.log(a.t0 + 21 * H, "Interviewer", "Alex Moreno (sample): the hands-on build was scored against the checklist");
 
-  const b = make("Jamie Ford", "+12125550182", 3, PARTIAL, [2, 2, 3, 2, 2, 3], {
-    summary: "Has used an ESP32 by following a course. Knows the basics; answers on debouncing and lost messages stayed general.",
+  const b = make("Jamie Ford", "+12125550182", 3, PARTIAL, [3, 3, 2, 2, 3, 2, 2, 2, 3, 3, 2, 1, 2, 3, 2], {
+    summary: "Has used an ESP32 by following a course. Knows some basics; answers on transistors and ESP-NOW stayed general, and the push button reading was the wrong way round.",
     strengths: ["You were honest about what came from a course."],
-    growth: ["Explain why a button counts twice before giving the fix.", "Describe how the system would notice a missing board by itself."],
-    rationale: "Partial evidence in four of six areas; a person should look before the next step.",
+    growth: ["Check what INPUT_PULLUP reads when the button is pressed.", "Read up on what ESP-NOW does without a router."],
+    rationale: "Partial evidence in most areas; a person should look before the next step.",
   }, right.map((x, i) => (i === 1 ? (x + 1) % 4 : x)));
 
   audit.sort((x, y) => y.at - x.at);
