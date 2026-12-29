@@ -1,0 +1,63 @@
+/* Front page. Ink and indigo from the brand kit, compact text, thin dividers, slightly rounded corners. */
+html:has(.hm),body:has(.hm){background:#fff}
+html:has(.hm){scroll-behavior:smooth;scroll-padding-top:12px}
+.hm{--ink:#0B1220;--t2:#3E4A5C;--t3:#5A6477;--ln:#D9DEE7;--dv:#E6E9F0;--b:#4B49DD;--b2:#3B39BE;--bs:#F3F3FF;color:var(--ink);font:400 16px/1.5 Inter,"Segoe UI",system-ui,sans-serif;-webkit-text-size-adjust:100%}
+:where(.hm) :is(h1,h2,h3,p,ol,ul,dl,dd,blockquote,figure){margin:0;padding:0}:where(.hm) :is(ol,ul){list-style:none}
+.hm a{color:inherit}.hm :is(a,button):focus-visible{outline:2px solid #8FA2FF;outline-offset:2px;border-radius:4px}
+.hm-w{width:100%;max-width:1120px;margin:0 auto;padding:0 20px}
+.hm h2{font-size:clamp(23px,2.6vw,30px);line-height:1.18;letter-spacing:-.022em;font-weight:600;text-wrap:balance}
+.hm h2+p{color:var(--t2);margin-top:6px;max-width:62ch}
+.hm h3{font-size:16px;line-height:1.35;font-weight:600;letter-spacing:-.008em}
+.hm-s{padding:52px 0}.hm-s.tint{background:#F5F6FA;border-block:1px solid var(--dv)}
+.hm .ti{flex:none}.hm-btn .ti{font-size:18px}
+.hm-btn{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:8px 18px;border-radius:5px;font-weight:600;font-size:15px;text-decoration:none;border:1px solid transparent;transition:background .15s,border-color .15s}
+.hm a.hm-btn.pri{background:#5B5BF7;color:#fff}.hm a.hm-btn.pri:hover{background:#4B49DD}
+.hm a.hm-btn.sec{background:#fff;color:var(--ink)}.hm a.hm-btn.sec:hover{background:#E4E7F5}
+.hm a.hm-btn.line{border-color:#BCC4D1;color:var(--ink);background:#fff}.hm a.hm-btn.line:hover{border-color:var(--b);background:var(--bs)}
+/* opening */
+.hm-top{background:var(--ink);border-bottom:1px solid #FFFFFF1A}
+.hm-hero{position:relative;background:var(--ink);color:#fff;overflow:hidden;isolation:isolate}
+.hm-hero>img{position:absolute;z-index:-1;right:0;top:0;height:100%;width:66%;object-fit:cover;object-position:50% 12%;-webkit-mask-image:linear-gradient(90deg,transparent 2%,#000 46%);mask-image:linear-gradient(90deg,transparent 2%,#000 46%)}
+.hm-hero:after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(180deg,#0B122000 70%,#0B122099 100%)}
+.hm-bar{display:flex;align-items:center;gap:26px;height:60px}.hm-bar img{height:25px;display:block}
+.hm-bar nav{margin-left:auto;display:flex;gap:24px;align-items:center;font-size:14.5px}.hm-bar nav a{text-decoration:none;color:#E3E8F8;min-height:44px;display:inline-flex;align-items:center}.hm-bar nav a:hover{color:#fff;text-decoration:underline;text-underline-offset:4px}
+.hm-bar nav a.in{border:1px solid #FFFFFF59;border-radius:5px;min-height:34px;padding:0 13px;font-weight:600;color:#fff;background:#0B122066}.hm-bar nav a.in:hover{background:#0B1220B3;text-decoration:none}
+.hm-lead{padding:70px 0 80px}
+.hm-lead h1{font-size:clamp(35px,4.7vw,56px);line-height:1.05;letter-spacing:-.034em;font-weight:600;max-width:11.5em;text-wrap:balance}
+.hm-lead p{font-size:18px;line-height:1.5;color:#CDD5E8;max-width:31em;margin-top:18px}
+.hm-go{display:flex;flex-wrap:wrap;gap:10px;margin-top:28px}.hm-lead p.free{font-size:14px;margin-top:14px;color:#B4BDD3}
+/* steps */
+.hm-steps{display:grid;grid-template-columns:repeat(4,1fr);margin-top:26px;border-top:2px solid var(--ink)}
+.hm-steps li{padding:16px 22px 0 0}.hm-steps li+li{border-left:1px solid var(--dv);padding-left:22px}
+.hm-steps b{display:block;font-size:15px;color:var(--b);font-weight:600;font-variant-numeric:tabular-nums;margin-bottom:4px}
+.hm-steps p,.hm-lv p{font-size:14.5px;color:var(--t2);margin-top:4px;max-width:34ch}
+/* result and levels */
+.hm-two{display:grid;grid-template-columns:minmax(0,1.04fr) minmax(0,1fr);gap:48px;align-items:start}
+.hm-card{background:#fff;border:1px solid var(--ln);border-radius:7px;box-shadow:0 1px 2px #0B12200D,0 14px 34px -18px #0B122038}
+.hm-card header{display:flex;align-items:center;gap:12px;padding:13px 16px;border-bottom:1px solid var(--dv)}
+.hm-av{width:38px;height:38px;border-radius:5px;background:var(--bs);color:var(--b);font-weight:600;font-size:14px;display:grid;place-items:center;flex:none}
+.hm-card header p{font-size:13.5px;color:var(--t3)}.hm-tag{margin-left:auto;font-size:12.5px;font-weight:500;color:var(--t2);background:#EEF1F6;border-radius:4px;padding:3px 8px;white-space:nowrap}
+.hm-card dl>div{padding:11px 16px;display:grid;grid-template-columns:20px 1fr;gap:2px 10px}.hm-card dl>div+div{border-top:1px solid var(--dv)}
+.hm-card dl .ti{font-size:19px;color:#0B7A4B;grid-row:1/3;margin-top:1px}.hm-card dt{font-size:14.5px;font-weight:600}.hm-card dd{font-size:14px;color:var(--t2);grid-column:2}
+.hm-card footer{border-top:1px solid var(--dv);padding:12px 16px;display:flex;align-items:center;gap:14px;font-size:14px;font-weight:600;background:#FAFBFD;border-radius:0 0 7px 7px}.hm-card footer img{height:34px;display:block}.hm-card footer small{display:block;font-size:13px;font-weight:400;color:var(--t3)}
+.hm-lv{margin-top:18px;border-top:1px solid var(--ln)}.hm-lv li{display:grid;grid-template-columns:64px 1fr;gap:12px;padding:11px 0;border-bottom:1px solid var(--ln)}.hm-lv b{font-size:14px;line-height:1.55;font-weight:600;color:var(--b)}.hm-lv p{margin-top:1px;max-width:none}
+/* fields and jobs */
+.hm-fields{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:22px}
+.hm-fields figure{border:1px solid var(--ln);border-radius:7px;overflow:hidden;background:#fff}.hm-fields img{display:block;width:100%;height:auto;aspect-ratio:3/2;object-fit:cover}.hm-fields figcaption{padding:9px 12px 10px;font-size:14px;color:var(--t2)}.hm-fields figcaption b{display:block;color:var(--ink);font-weight:600;font-size:15px}
+.hm-jh{display:flex;align-items:flex-end;gap:20px;justify-content:space-between;flex-wrap:wrap}
+.hm-jobs{margin-top:18px;border:1px solid var(--ln);border-radius:7px;overflow:hidden;background:var(--dv);display:grid;grid-template-columns:1fr 1fr;gap:1px;min-height:196px}
+.hm-jobs li{background:#fff}.hm-jobs li:last-child:nth-child(odd){grid-column:1/-1}.hm-jobs a{display:flex;align-items:center;gap:12px;padding:11px 14px;text-decoration:none;height:100%}.hm-jobs a:hover{background:var(--bs)}
+.hm-jobs a>div{flex:1}.hm-jobs h3{font-size:15px}.hm-jobs p{font-size:13.5px;color:var(--t3)}.hm-jobs .ti{color:var(--t3);font-size:17px}.hm-jobs .hm-tag{background:#E4F5EC;color:#07603A;margin:0}
+.hm-jobs .wait{background:#fff;grid-column:1/-1;display:grid;place-items:center;color:var(--t3);font-size:14.5px}
+/* end */
+.hm-end{background:var(--ink);color:#B4BDD3;font-size:14px;padding:26px 0 30px}.hm-end .hm-w{display:flex;flex-wrap:wrap;gap:12px 26px;align-items:center}.hm-end img{height:22px;margin-right:auto}.hm-end a{color:#E3E8F8;text-decoration:none;min-height:32px;display:inline-flex;align-items:center}.hm-end a:hover{text-decoration:underline;text-underline-offset:4px}.hm-end p{flex-basis:100%;border-top:1px solid #FFFFFF1F;padding-top:14px;max-width:none}
+@media(max-width:1080px){.hm-lead p{max-width:23em}.hm-hero>img{width:62%;object-position:58% 12%}}
+@media(max-width:860px){.hm-lead p{max-width:19em}.hm-steps,.hm-fields{grid-template-columns:1fr 1fr}.hm-steps{row-gap:20px}.hm-steps li:nth-child(3){border-left:0;padding-left:0}.hm-two{grid-template-columns:1fr;gap:28px}.hm-two>.hm-card{order:2}}
+@media(max-width:640px){
+.hm-s{padding:36px 0}.hm-w{padding:0 16px}.hm-bar{height:54px}.hm-bar nav a:not(.in){display:none}
+.hm-hero>img{width:100%;height:290px;object-position:52% 0;-webkit-mask-image:linear-gradient(180deg,#000 48%,transparent);mask-image:linear-gradient(180deg,#000 48%,transparent)}
+.hm-hero:after{display:none}
+.hm-lead{padding:190px 0 34px}.hm-lead p{font-size:16.5px;margin-top:12px;max-width:none}.hm-go{margin-top:20px}.hm-go .hm-btn{flex:1 1 auto;justify-content:center;padding:8px 12px;white-space:nowrap}
+.hm-steps{grid-template-columns:1fr;row-gap:0}.hm-steps li,.hm-steps li+li{border-left:0;padding:12px 0;display:grid;grid-template-columns:26px 1fr}.hm-steps li+li{border-top:1px solid var(--dv)}.hm-steps p{max-width:none}
+.hm-jobs{grid-template-columns:1fr}.hm-fields{gap:10px}.hm-end .hm-w{flex-direction:column;align-items:flex-start;gap:8px}.hm-end p{margin-top:6px}}
+@media(prefers-reduced-motion:reduce){html:has(.hm){scroll-behavior:auto}.hm-btn{transition:none}}

@@ -96,11 +96,11 @@ export async function planCode(j: TJob): Promise<string> {
   making.set(j.id, p);
   return p;
 }
-/** A standard plan from before the questions were rewritten. It is drawn again only if nobody changed it and no real person has applied, so everyone on a job gets the same questions. */
+/** A standard plan from before the questions were rewritten. It is drawn again only if nobody changed it and no real person has been given an interview, so everyone on a job gets the same questions. */
 async function dated(p: Job, j: TJob) {
   if (p.editedAt || p.generatedBy || p.blueprint?.competencies[0]?.question !== START.q) return false;
   const db = await getDb();
-  return ![...db.applications.values()].some((a) => a.jobId === j.id && !db.people.get(a.candidateId)?.sample);
+  return ![...db.applications.values()].some((a) => a.jobId === j.id && a.code && !db.people.get(a.candidateId)?.sample);
 }
 export async function planJob(j: TJob): Promise<Job> {
   const code = await planCode(j);
