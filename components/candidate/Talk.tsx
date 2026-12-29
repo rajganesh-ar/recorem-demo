@@ -1,13 +1,17 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Orb, type AvaState } from "@/components/talent/Orb";
-import { browserCan, BrowserVoice, LiveVoice, mine as own, type Levels, type Voice } from "@/components/talent/voice";
+import { browserCan, mine as own, type Levels, type Voice } from "@/components/talent/voice";
 import { act, tell, type Said, type View } from "./api";
 import { Icon } from "./bits";
+import { AvaVoice } from "./voice";
 
 const QUIET: Levels = { l: 0, low: 0, high: 0 };
 const PAUSE = 2600; // people stop to think, so a short silence doesn't end an answer
 const SHORT = 1500; // but "yes" or "I'm ready" goes sooner
+const SETTLE = 900; // words still being worked out get a little longer
+const DEAF = 12_000; // nothing heard for this long: say so, don't just sit there
+const flat = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 const WORD: Record<AvaState, string> = { off: "Ava", connecting: "Connecting…", listening: "Listening to you", thinking: "Ava is thinking…", speaking: "Ava is speaking" };
 type Phase = "intro" | "live" | "over";
 interface Turn { role: "agent" | "user"; text: string }
@@ -27,9 +31,11 @@ export function Talk({ code, v, close, next }: { code: string; v: View; close: (
   const [busy, setBusy] = useState(false);
   const [stop, setStop] = useState(false);
   const [canVoice, setCanVoice] = useState(false);
+  const [deaf, setDeaf] = useState(false);
   const voice = useRef<Voice | null>(null);
   const parts = useRef<string[]>([]);
   const partial = useRef("");
+  const sent = useRef({ text: "", at: 0 });
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const speaking = useRef(false);
   const working = useRef(false);
@@ -63,6 +69,14 @@ export function Talk({ code, v, close, next }: { code: string; v: View; close: (
     return () => { off = true; void lock?.release().catch(() => {}); };
   }, [phase, mode]);
 
+  // If she hears nothing at all, she says so.
+  useEffect(() => {
+    setDeaf(false);
+    if (phase !== "live" || mode !== "voice" || state !== "listening" || draft) return;
+    const t = setTimeout(() => setDeaf(true), DEAF);
+    return () => clearTimeout(t);
+  }, [phase, mode, state, draft]);
+
   const settle = () => { if (voice.current) setState(speaking.current ? "speaking" : working.current ? "thinking" : "listening"); };
   const finish = useCallback((l?: Said["left"]) => { quiet(); setLeft(l); setPhase("over"); }, [quiet]);
   const heardAll = () => [...parts.current, partial.current].join(" ").replace(/\s+/g, " ").trim();
@@ -71,6 +85,7 @@ export function Talk({ code, v, close, next }: { code: string; v: View; close: (
     const t = text.trim();
     if (!t || working.current) return;
     working.current = true;
+    sent.current = { text: flat(t), at: Date.now() };
     clearTimeout(timer.current);
     parts.current = [];
     partial.current = "";
@@ -103,10 +118,12 @@ export function Talk({ code, v, close, next }: { code: string; v: View; close: (
   }, [code, finish]);
   const cb = useRef(answer);
   cb.current = answer;
-  const wait = () => {
+  const wait = (more = 0) => {
     clearTimeout(timer.current);
-    timer.current = setTimeout(() => cb.current(heardAll()), heardAll().split(" ").length < 5 ? SHORT : PAUSE);
+    timer.current = setTimeout(() => cb.current(heardAll()), more + (heardAll().split(" ").length < 5 ? SHORT : PAUSE));
   };
+  // The last words of an answer can arrive again just after it was sent. They don't belong to the next question.
+  const again = (t: string) => Date.now() - sent.current.at < 4000 && ` ${sent.current.text} `.includes(` ${flat(t)} `);
 
   const begin = async (by: "voice" | "typing") => {
     setBusy(true); setErr("");
@@ -115,13 +132,14 @@ export function Talk({ code, v, close, next }: { code: string; v: View; close: (
       setMode("voice"); setState("connecting");
       const lang = /Asia\/(Kolkata|Calcutta)/.test(Intl.DateTimeFormat().resolvedOptions().timeZone) ? "en-IN" : "en-US";
       const ev = {
-        partial: (t: string) => { if (working.current) return; clearTimeout(timer.current); partial.current = t; setDraft(heardAll()); },
-        heard: (t: string) => { if (working.current || ending.current) return; partial.current = ""; parts.current.push(t); setDraft(heardAll()); wait(); },
+        // Every change starts the clock again, so an answer is sent even if the last words never settle.
+        partial: (t: string) => { const x = t.trim(); if (!x || x === partial.current || working.current || ending.current || again(x)) return; partial.current = x; setDraft(heardAll()); wait(SETTLE); },
+        heard: (t: string) => { if (!t.trim() || working.current || ending.current || again(t)) return; partial.current = ""; parts.current.push(t); setDraft(heardAll()); wait(); },
         speaking: (on: boolean) => { speaking.current = on; if (!on && ending.current) { ending.current = false; setTimeout(() => finish(leftRef.current), 500); } settle(); },
         barge: () => settle(),
         failed: (m: string) => lost(m),
       };
-      mine = v.voice ? new LiveVoice(ev, lang, own(code)) : new BrowserVoice(ev, lang);
+      mine = new AvaVoice(ev, lang, v.voice ? own(code) : null);
       voice.current = mine;
       try {
         await mine.start();
@@ -154,7 +172,7 @@ export function Talk({ code, v, close, next }: { code: string; v: View; close: (
     quiet();
     if (was) return finish(leftRef.current);
     setMode("typing"); setDraft(kept);
-    setErr(/microphone/i.test(m) ? m : "The voice line dropped. Nothing is lost: carry on by typing, or start voice again.");
+    setErr(/microphone|Chrome or Edge|Ava's voice/i.test(m) ? m : "The voice line dropped. Nothing is lost: carry on by typing, or start voice again.");
   };
   const swap = () => { if (mode === "voice") { const kept = heardAll(); quiet(); setMode("typing"); setDraft(kept); setTimeout(() => box.current?.focus(), 50); } else void begin("voice"); };
   const later = () => { quiet(); close(); };
@@ -191,7 +209,7 @@ export function Talk({ code, v, close, next }: { code: string; v: View; close: (
         {mode === "voice" && <b className="k-state" role="status">{WORD[state]}</b>}
         <p className={`k-say ${say.length > 170 ? "long" : ""}`} aria-live="polite">{say}</p>
         {mode === "voice" ? <>
-          <p className="k-heard">{draft || (state === "listening" ? "Take your time. I'll wait until you've finished." : "")}</p>
+          <p className="k-heard">{draft || (deaf ? "I can't hear you yet. Check that your microphone is on, or choose “Type instead”." : state === "listening" ? "I'm listening. Take your time, and I'll wait until you've finished." : "")}</p>
           {err && <p className="k-note bad" role="alert"><Icon n="alert-circle" /> {err}</p>}
           <div className="k-row mid">
             <button className="k-btn glow lg" disabled={busy || !draft.trim()} onClick={() => answer(heardAll() || draft)}><Icon n="check" /> I've finished</button>

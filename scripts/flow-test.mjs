@@ -40,6 +40,7 @@ ok("The plan's own code is never sent to the browser", !JSON.stringify(r.d).matc
 let j = (await E(`job/${jid}`)).d;
 ok("A new job gets a plan with steps, questions and scenarios", j.plan.steps.length >= 6 && j.plan.blueprint.competencies.length >= 5 && j.plan.assessment.questions.length >= 5, j.plan);
 ok("The next step is to look through the plan", j.steps.find((s) => s.state === "now")?.key === "plan", j.steps);
+ok("The best answers in the skills check aren't all in the same place", new Set(j.plan.assessment.questions.map((q) => q.answerIndex)).size >= 3 && j.plan.assessment.questions.every((q) => q.options[q.answerIndex]), j.plan.assessment.questions.map((q) => q.answerIndex));
 ok("Questions use the job's own skills", j.plan.blueprint.competencies.some((c) => /Opera PMS|Guest Service/.test(c.question)));
 r = await call(emp, "POST", `/api/s/job.${jid}/action`, { type: "job.update", jobId: "x", patch: { title: "Hacked", blueprint: { ...j.plan.blueprint, competencies: j.plan.blueprint.competencies.map((c, i) => (i === 1 ? { ...c, question: "How do you welcome a tired guest?" } : c)) } } });
 j = (await E(`job/${jid}`)).d;
@@ -172,6 +173,20 @@ ok("Recorem can offer a second go", (await T("redo", { id: id("Cara Three"), wha
 ok("Someone can withdraw", (await M(codes[1], { op: "withdraw" })).s === 200 && (await E("stage", { id: id("Ben Two"), stage: "interview" })).s === 400);
 await M(codes[4], { op: "erase", sure: true });
 ok("Someone can delete everything about them", (await M(codes[4])).s === 404 && !(await E(`applicants?job=${jid}`)).d.rows.some((x) => x.name === "Eli Five"));
+
+/* Ava is friendly and shows she listened */
+{
+  const x = await apply("Gia Seven"); const c = x.d.page.split("/").pop();
+  const hi = (await M(c, { op: "talk.start", by: "typing" })).d.say;
+  const q1 = (await M(c, { op: "talk.say", text: "Yes, ready" })).d.say;
+  await M(c, { op: "talk.say", text: "I can start in two weeks and I am free for day shifts and one weekend a month." });
+  const y = (await M(c, { op: "talk.say", text: "I used Opera PMS every day for three years, and I trained two new people on how to check guests in with it." })).d.say;
+  const z = (await M(c, { op: "talk.say", text: "I don't know, sorry." })).d.say;
+  ok("Ava greets people warmly and tells them to take their time", /good to meet you/.test(hi) && /take your time/.test(hi) && /AI interviewer/.test(hi) && q1.length > 10, hi);
+  ok("She mentions something the person just said", /Opera PMS/.test(y.split(".")[0]), y);
+  ok("Not knowing an answer is all right", /^That's all right/.test(z), z);
+  ok("She never says how good an answer was", ![y, z].some((t) => /\b(great|excellent|perfect|impressive|good answer|well done|correct|wrong)\b/i.test(t)), [y, z]);
+}
 
 /* a whole room on one Wi-Fi */
 const room = await Promise.all(Array.from({ length: 15 }, (_, i) => apply(`Room${String.fromCharCode(65 + i)} Guest`)));

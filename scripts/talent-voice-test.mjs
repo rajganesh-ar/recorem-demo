@@ -53,5 +53,9 @@ else {
   refuse = 401; const e = await P("voice.token", {}); ok("A refused key gives a plain message", e.status === 502 && /refused/.test((await e.json()).error)); refuse = 0;
   let st = 0; for (let i = 0; i < 70 && st !== 502; i++) { const x = await P("voice.say", { text: "a." }); st = x.status; await x.arrayBuffer(); }
   ok("Runaway speech is stopped", st === 502);
+  await new Promise((r) => setTimeout(r, 61000)); // a new minute
+  refuse = 401; const q = await fetch(`${B}/api/talent/voice.say`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: "Hello." }) }); refuse = 0;
+  if (/refused/.test((await q.json()).error ?? "")) ok("After she can't speak, nobody new starts with a voice that will drop", (await P("voice.token", {})).status === 502);
+  else ok("After she can't speak, nobody new starts with a voice that will drop", false, "not reached: too much speech in this minute");
   console.log(bad ? `\n${bad} FAILED` : "\nALL PASSED"); process.exit(bad ? 1 : 0);
 }

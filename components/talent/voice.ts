@@ -50,18 +50,19 @@ export const mine = (code: string): VoiceLine => ({
 });
 let refusedAt = 0; // the live service said no recently, so new conversations go straight to the browser's voice
 /**
- * Live voice that looks after itself. If the service refuses or drops, the conversation carries on with the browser's
- * own voice: what she hadn't said yet is said again, and nothing already answered is lost.
+ * Live voice that looks after itself. If the service refuses before she has said a word, the browser's own voice takes
+ * over and says it instead. Once people have heard her she keeps that voice: if it drops, they carry on by typing.
  */
 export class LiveVoice implements Voice {
   private v: Voice;
   private plain = false;
   private off = false;
+  private spoke = false;
   private unsaid: string[] = [];
   constructor(private ev: VoiceEvents, private lang: string, line: VoiceLine = TEAM) {
     this.v = new ServiceVoice({
       partial: (t) => !this.plain && ev.partial(t), heard: (t) => !this.plain && ev.heard(t), barge: () => { if (!this.plain) { this.unsaid = []; ev.barge(); } },
-      speaking: (on) => { if (this.plain) return; if (!on) this.unsaid = []; ev.speaking(on); },
+      speaking: (on) => { if (this.plain) return; if (on) this.spoke = true; else this.unsaid = []; ev.speaking(on); },
       failed: (m) => void this.swap(m).catch((e) => !this.off && ev.failed((e as Error).message)),
     }, lang, line);
   }
@@ -73,8 +74,9 @@ export class LiveVoice implements Voice {
     if (this.off || this.plain) return;
     // A blocked microphone is the same for both voices.
     if (/microphone/i.test(why) || !browserCan()) throw new Error(why || "Voice isn't available here. Typing works everywhere.");
-    this.plain = true;
     refusedAt = Date.now();
+    if (this.spoke) throw new Error("Ava's voice dropped. Nothing is lost: carry on by typing.");
+    this.plain = true;
     this.v.stop();
     this.v = new BrowserVoice(this.ev, this.lang);
     this.ev.note?.("Live voice is busy, using the standard voice.");
@@ -329,6 +331,13 @@ const RecCtor = () => {
   return w.SpeechRecognition ?? w.webkitSpeechRecognition;
 };
 export const browserCan = () => typeof window !== "undefined" && !!RecCtor() && "speechSynthesis" in window;
+/** The most natural woman's voice in the right accent. Always the same answer for the same list. */
+function pick(list: SpeechSynthesisVoice[], lang: string) {
+  const rate = (v: SpeechSynthesisVoice) => (v.lang.replace("_", "-") === lang ? 3 : 0) + (/natural|online|premium|enhanced/i.test(v.name) ? 6 : /google/i.test(v.name) ? 2 : 0)
+    + (/female|neerja|heera|aria|jenny|\bava\b|emma|michelle|sonia|libby|natasha|samantha|karen|zira|hazel|susan|catherine/i.test(v.name) ? 5 : 0)
+    - (/\bmale|david|mark|george|ravi|prabhat|guy|james|ryan|brian|andrew|christopher|eric|roger|steffan|daniel|rishi/i.test(v.name) ? 8 : 0);
+  return list.filter((v) => /^en\b/i.test(v.lang)).sort((a, b) => rate(b) - rate(a) || a.name.localeCompare(b.name))[0] ?? null;
+}
 export class BrowserVoice implements Voice {
   private rec: Rec | null = null;
   private dead = false;
@@ -336,8 +345,15 @@ export class BrowserVoice implements Voice {
   private parts: string[] = [];
   private cur: { text: string; at: number } | null = null;
   private pulse = 0;
+  private voice: SpeechSynthesisVoice | null = null; // chosen once, so she sounds the same from start to finish
   constructor(private ev: VoiceEvents, private lang: string) {}
-  async start() { this.listen(); }
+  async start() {
+    // Browsers load their voices late, and the first ask often comes back empty.
+    const s = window.speechSynthesis;
+    for (let i = 0; i < 15 && !s.getVoices().length; i++) await new Promise((r) => setTimeout(r, 100));
+    this.voice = pick(s.getVoices(), this.lang);
+    this.listen();
+  }
   private listen() {
     if (this.dead || this.talking) return;
     const r = new (RecCtor())();
@@ -345,12 +361,12 @@ export class BrowserVoice implements Voice {
     r.lang = this.lang;
     r.interimResults = true;
     r.continuous = false;
-    let final = "";
+    let said = "";
     r.onresult = (e) => {
-      const all = Array.from(e.results);
+      if (this.rec !== r) return;
       this.pulse = 1;
-      this.ev.partial(all.map((x) => x[0].transcript).join(" "));
-      final = all.filter((x) => x.isFinal).map((x) => x[0].transcript).join(" ").trim();
+      said = Array.from(e.results).map((x) => x[0].transcript).join(" ").trim();
+      this.ev.partial(said);
     };
     r.onerror = (e) => {
       if (e.error === "no-speech" || e.error === "aborted") return;
@@ -360,7 +376,7 @@ export class BrowserVoice implements Voice {
     r.onend = () => {
       if (this.rec !== r || this.dead) return;
       this.rec = null;
-      if (final) this.ev.heard(final);
+      if (said) this.ev.heard(said); // also when it stopped before settling the last words
       setTimeout(() => !this.rec && this.listen(), 200);
     };
     try { r.start(); } catch { /* already running */ }
@@ -387,12 +403,9 @@ export class BrowserVoice implements Voice {
       return;
     }
     const s = window.speechSynthesis;
-    const vs = s.getVoices().filter((v) => v.lang.replace("_", "-").startsWith(this.lang) || v.lang.startsWith("en"));
-    const v = vs.find((x) => x.lang.startsWith(this.lang) && /natural|online/i.test(x.name)) ?? vs.find((x) => /natural|online|google/i.test(x.name)) ?? vs[0];
     const u = new SpeechSynthesisUtterance(p);
-    if (v) u.voice = v;
-    u.lang = v?.lang ?? this.lang;
-    u.rate = 1.05;
+    if (this.voice) u.voice = this.voice;
+    u.lang = this.voice?.lang ?? this.lang;
     let over = false;
     const end = () => {
       if (over) return;

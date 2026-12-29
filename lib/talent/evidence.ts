@@ -38,9 +38,33 @@ const said = new Map(Object.values(BANK).flatMap((b) => b.comps).concat(START, T
 /** Answers for questions the bank doesn't know. Never built from the scoring note, or the applicant would read it out. */
 const PLAIN = [
   "I did this most weeks in my last job. Once we were short of people, so I planned the work, did the main part myself and checked it with my manager before we finished. It went well.",
-  "Yes, a good example is from last month. Something wasn't right, so I stopped, checked what had happened, fixed my part and told my supervisor. After that we changed how we did it.",
+  "A good example is from last month. Something wasn't right, so I stopped, checked what had happened, fixed my part and told my supervisor. After that we changed how we did it.",
   "I start by asking what matters most, then I do it step by step and check it at the end. On my last team I also showed two new people how to do it.",
   "I had to do that under time pressure in my last job. I told everyone what I needed, did the urgent part first, and we finished on the same day.",
+];
+/** So that two simulated people on one job don't say the same thing. The same name always gives the same words. */
+const seed = (name: string, i: number) => { let h = 2166136261; for (const x of `${name}|${i}`) h = Math.imul(h ^ x.codePointAt(0)!, 16777619); h ^= h >>> 15; h = Math.imul(h, 2246822507); return (h ^ (h >>> 13)) >>> 0; };
+const pick = <T,>(l: T[], h: number) => l[h % l.length];
+const OPEN = ["", "", "Sure. ", "Yes, of course. ", "Good question. ", "Let me think. "];
+const CLOSE = ["", "", " That's how I usually handle it.", " I can say more about that if it helps.", " I'd do it the same way again.", " I learned a lot from it."];
+const STARTS = [
+  "I can start in two weeks, that is my notice period. Day shifts suit me best, and I can do one weekend a month.",
+  "I could start on the first of next month. Any shift works for me, as long as I know a week ahead.",
+  "My notice period is one month. I prefer mornings, but I can cover evenings when the team is short.",
+  "I'm free now, so I could start next Monday. Full time suits me, and weekends are fine.",
+  "In about three weeks. I can work days or evenings, but not nights at the moment.",
+];
+const SKILLED = [
+  (x: string) => `I used ${x} for about three years in my last job. On one project I did the main ${x} part myself, tested it with the team, and we finished a week early.`,
+  (x: string) => `Most of my work last year needed ${x}. I took over a piece that kept going wrong, found the cause in two days, and we had far fewer complaints after that.`,
+  (x: string) => `I learned ${x} on the job and then trained two new people in it. My part was planning the work and checking the result before it went out.`,
+  (x: string) => `In my last role I used ${x} every week. Once we had half the usual time, so I did the most important part first and agreed the rest with my manager. It was ready on the day.`,
+  (x: string) => `I worked with ${x} in a team of four. I was responsible for my own area from start to finish, and we cut the time it took by about a third.`,
+];
+const HOLDS = [
+  (x: string) => `Yes, my ${x} is current and I can bring it with me. I've used it in my last two jobs, and my manager checked it when I joined.`,
+  (x: string) => `Yes, I renewed my ${x} earlier this year. I needed it every day in my last job, and I can send you a copy.`,
+  (x: string) => `I do. My ${x} is valid until next year, and I kept it up to date the whole time I was working.`,
 ];
 /** Words for a simulated applicant, for any job. Never used for a real person. */
 export function simScript(job: Job, name: string): Line[] {
@@ -57,11 +81,13 @@ export function simScript(job: Job, name: string): Line[] {
     add("agent", c.question, i);
     const skill = /where you used (.+?)[.?] What was your part/.exec(c.question)?.[1];
     const held = /^Do you hold (?:a |an )?current (.+?), and/.exec(c.question)?.[1];
-    add("user", said.get(c.question) ?? (skill ? `I used ${skill} for about three years in my last job. On one project I did the main ${skill} part myself, tested it with the team, and we finished a week early.` : held ? `Yes, my ${held} is current and I can bring it with me. I've used it in my last two jobs, and my manager checked it when I joined.` : PLAIN[i % PLAIN.length]), i);
+    const h = seed(name, i);
+    const known = said.get(c.question);
+    add("user", c.question === START.q ? pick(STARTS, h) : skill ? pick(SKILLED, h)(skill) : held ? pick(HOLDS, h)(held) : pick(OPEN, h >>> 4) + (known ?? PLAIN[(h >>> 12) % PLAIN.length]) + pick(CLOSE, h >>> 20), i);
   });
   add("agent", closing(name), -2);
   return out;
 }
 const first = (n: string) => n.trim().split(/\s+/)[0] || "there";
-export const greeting = (job: Job, name: string) => `Hi ${first(name)}, I'm Ava, an AI interviewer from Recorem. This is about the ${job.title} job at ${job.employer}. I have ${job.blueprint?.competencies.length ?? 0} short questions. Your answers are written down, and a person reads them before any decision. Ready to start?`;
+export const greeting = (job: Job, name: string) => `Hi ${first(name)}, I'm Ava, an AI interviewer from Recorem. It's good to meet you. We'll talk about the ${job.title} job at ${job.employer}. I have ${job.blueprint?.competencies.length ?? 0} short questions, and you can take your time. Your answers are written down, and a person reads them before any decision. Ready to start?`;
 export const closing = (name: string) => `Thank you, ${first(name)}. That's everything from me. A person at Recorem reads what you said before anyone decides. You can see your next step on this page.`;

@@ -61,7 +61,7 @@ export function tasks(db: Db, team: boolean, now = Date.now()): Task[] {
     if (last?.from === "candidate" && !FINAL.includes(a.stage)) out.push({ ...base, id: `m-${last.id}`, kind: "message", title: `${p.name} wrote to you`, text: last.text.slice(0, 110), button: "Reply", go: "messages", at: last.at });
     if (team) {
       if (a.sum?.person && !FINAL.includes(a.stage)) out.push({ ...base, id: `p-${a.id}`, kind: "person", title: `${p.name} asked for a person`, text: `${j.title} at ${who}. Contact them; it never counts against them.`, button: "Open", at: a.sum.at, urgent: true });
-      if (a.stage === "review") out.push({ ...base, id: `r-${a.id}`, kind: "review", title: `Review ${p.name}`, text: `${j.title} at ${who}. Interview ${a.sum?.score ?? "–"}/100${a.sum?.signals ? `, ${n(a.sum.signals, "integrity signal")}` : ""}.`, button: "Review", at: a.stageAt });
+      if (a.stage === "review") out.push({ ...base, id: `r-${a.id}`, kind: "review", title: `Review ${p.name}${p.sample ? " (simulated)" : ""}`, text: `${j.title} at ${who}. Interview ${a.sum?.score ?? "–"}/100${a.sum?.signals ? `, ${n(a.sum.signals, "integrity signal")}` : ""}.`, button: "Review", at: a.stageAt });
       continue;
     }
     if (a.stage === "interview" && a.review && !a.meet) out.push({ ...base, id: `t-${a.id}`, kind: "meet", title: `Meet ${p.name}`, text: `${j.title}. ${a.review.outcome === "verified" ? "Verified by Recorem" : "Recorem has a question about this one"}. Offer a few times.`, button: "Pick times", go: "interview", at: a.review.at });

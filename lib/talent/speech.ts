@@ -21,23 +21,25 @@ let voice: Promise<string> | null = null;
 const voiceId = () => (voice ??= (async () => {
   if (process.env.ELEVENLABS_VOICE_ID) return process.env.ELEVENLABS_VOICE_ID;
   const agent = process.env.ELEVENLABS_AGENT_ID;
-  if (agent) try {
+  for (let i = 0; agent && i < 2; i++) try {
     const r = await fetch(`${BASE}/v1/convai/agents/${encodeURIComponent(agent)}`, { headers: { "xi-api-key": KEY! }, signal: AbortSignal.timeout(4000) });
     const j = (await r.json()) as { conversation_config?: { tts?: { voice_id?: string } } };
     if (r.ok && j.conversation_config?.tts?.voice_id) return j.conversation_config.tts.voice_id;
-  } catch { /* use the standard voice */ }
+  } catch { /* asked twice, then the standard voice */ }
   return SARAH;
 })());
 
 const why = (s: number) => (s === 401 || s === 403 ? "The voice service refused our key" : s === 429 ? "The voice service is busy" : "The voice service didn't answer");
+let down = { until: 0, why: "" }; // she couldn't speak a moment ago (no credit left, for example), so nobody starts with a voice that will drop
 export async function voiceSession() {
+  if (Date.now() < down.until) throw new VoiceError(down.why);
   const r = await fetch(`${BASE}/v1/single-use-token/realtime_scribe`, { method: "POST", headers: { "xi-api-key": KEY! }, signal: AbortSignal.timeout(8000) }).catch(() => null);
   const j = (await r?.json().catch(() => null)) as { token?: string } | null;
   if (!r?.ok || !j?.token) {
     console.error("[voice token]", r?.status);
     throw new VoiceError(why(r?.status ?? 0));
   }
-  void voiceId(); // ready before the first answer
+  await voiceId(); // settled before her first word
   return { token: j.token, model: STT, rate: RATE, baseUri: process.env.ELEVENLABS_WS_URL || null };
 }
 
@@ -62,6 +64,7 @@ export async function speak(text: string, before: string, who: string, signal: A
   });
   if (!r.ok || !r.body) {
     console.error("[voice say]", r.status);
+    if ([401, 402, 403].includes(r.status)) down = { until: Date.now() + 5 * 60_000, why: why(r.status) };
     throw new VoiceError(why(r.status));
   }
   return r.body;

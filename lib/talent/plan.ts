@@ -53,11 +53,21 @@ export function planFor(j: TJob, employer: string): { steps: Step[]; blueprint: 
       intro: `${b.mcq.length + 1} short work situations${code ? " and one small coding task" : ""}. Pick what you would really do.`,
       minutes: code ? 25 : 8,
       accommodationNote: "Need more time, a reader or another format? Ask, and it won't count against you.",
-      questions: [...b.mcq, GENERAL].map(([prompt, options, answerIndex, competency, why]) => ({ id: sid("q"), prompt, options: [...options], answerIndex, competency, why })),
+      questions: spread([...b.mcq, GENERAL].map(([prompt, options, answerIndex, competency, why]) => ({ id: sid("q"), prompt, options: [...options], answerIndex, competency, why }))),
       practical: { title: b.hands.title, where: "Partner test centre", checklist: [...b.hands.list] },
       ...(code ? { coding: structuredClone(code) } : {}),
     },
   };
+}
+/** Moves the best answers to different places, so nobody can score by always choosing the same one. */
+export function spread<T extends { options: string[]; answerIndex: number }>(qs: T[]): T[] {
+  return qs.map((q, i) => {
+    const n = q.options.length;
+    if (n < 2 || q.answerIndex < 0) return q;
+    const to = [0, 2, 1, 3, 2, 0, 3, 1][i % 8] % n;
+    const r = (q.answerIndex - to + n) % n;
+    return { ...q, options: q.options.map((_, k) => q.options[(k + r) % n]), answerIndex: to };
+  });
 }
 const engineJob = (j: TJob, c: Client): Job => ({
   id: j.id, slug: "custom", title: j.title, employer: c.name, location: j.location, pay: j.pay, jd: j.jd, status: "draft", generatedBy: null, generatedAt: null,
@@ -84,9 +94,14 @@ export async function planCode(j: TJob): Promise<string> {
   return p;
 }
 export async function planJob(j: TJob): Promise<Job> {
-  const s = await getState(await planCode(j));
+  const code = await planCode(j);
+  const s = await getState(code);
   if (!s) throw new Error("This job's plan is missing");
-  return s.jobs[0];
+  // Plans made before the answers were spread out had every best answer in the same place.
+  const same = (x: Job) => { const q = x.assessment?.questions ?? []; return q.length > 3 && q.every((y) => y.answerIndex === q[0].answerIndex); };
+  if (!same(s.jobs[0])) return s.jobs[0];
+  await mutate(code, (x) => { const a = x.jobs[0].assessment; if (a && same(x.jobs[0])) a.questions = spread(a.questions); });
+  return (await getState(code))!.jobs[0];
 }
 /** Keeps the plan's copy of the job details the same as the job. A change of industry or checks on an untouched plan redraws it. */
 export async function syncPlan(j: TJob, c: Client, redraw = false) {
@@ -120,7 +135,7 @@ export async function tailorPlan(j: TJob, c: Client): Promise<"ai" | "bank"> {
     await mutate(code, (s) => {
       const p = s.jobs[0];
       const base = stepsFor(j);
-      Object.assign(p, { steps: base, blueprint: { ...g.blueprint, languages: ["en"] }, assessment: { ...g.assessment, coding: p.assessment?.coding }, generatedBy: "claude", generatedAt: Date.now(), editedAt: null });
+      Object.assign(p, { steps: base, blueprint: { ...g.blueprint, languages: ["en"] }, assessment: { ...g.assessment, questions: spread(g.assessment.questions), coding: p.assessment?.coding }, generatedBy: "claude", generatedAt: Date.now(), editedAt: null });
       s.generating = null;
       audit(s, "Recorem AI", `Wrote the interview and skills check for ${j.title} from the job description. The employer can change every word.`, { jobId: j.id });
     });

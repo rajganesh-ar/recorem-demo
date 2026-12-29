@@ -18,4 +18,4 @@ export const day = (t: number | string) => new Date(t).toLocaleDateString([], { 
 export const start = (s: string) => (/^\d{4}-\d\d-\d\d$/.test(s) ? day(Date.parse(`${s}T12:00`)) : s);
 export const when = (t: number) => new Date(t).toLocaleString([], { weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit" });
 export const size = (n: number) => (n < 1e6 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1048576).toFixed(1)} MB`);
-export const isSample = (id: string) => id.startsWith("sample-");
+export const isSample = (id: string) => id.startsWith("sample-") || id === "brightpath" || id === "kaveri"; // the two example employers every new server starts with

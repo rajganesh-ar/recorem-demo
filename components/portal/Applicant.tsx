@@ -72,6 +72,9 @@ export function Applicant({ id, tab }: { id: string; tab: string }) {
 type Run = (fn: () => Promise<unknown>, done: string) => Promise<boolean>;
 
 /** One thing to do for this person, in plain words. */
+/** Feedback is written to the candidate. The employer reads it as being about them. */
+const about = (t: string) => t.replace(/^You('ve| have)? (?=\w)/, "").replace(/\byourself\b/gi, "themselves").replace(/\byour\b/gi, "their").replace(/\byou\b/gi, "they").replace(/^[a-z]/, (x) => x.toUpperCase());
+
 function NextCard({ d, open, run }: { d: Full; open: (a: Ask) => void; run: Run }) {
   const { st } = useEnv();
   const { app: a, person: p } = d;
@@ -131,7 +134,7 @@ function Summary({ d, run }: { d: Full; run: Run }) {
         <p className="dim" style={{ margin: "12px 0 0" }}>{p.brief ? "Written by Recorem AI from the CV." : "Read from the CV by rules."} {st.ai && !p.sample && <button className="z-lnk" disabled={busy} onClick={async () => { setBusy(true); await run(() => post("brief", { candidateId: p.id }), "Summary written"); setBusy(false); }}>{busy ? "Writing…" : p.brief ? "Write it again" : "Write a fuller one with Recorem AI"}</button>}</p>
       </section>
       {!!fit.ask.length && <section><h2>Worth asking</h2><ul style={{ margin: 0, paddingLeft: 20 }}>{fit.ask.map((t) => <li key={t}>{t}</li>)}{d.ai && <li>{d.ai.ask}</li>}</ul></section>}
-      {c?.callScore && <section><h2>From the interview</h2><p>{c.callScore.summary}</p><div className="z-half">{!!c.callScore.strengths.length && <div><h3>Strong points</h3><ul style={{ paddingLeft: 20, margin: "6px 0" }}>{c.callScore.strengths.map((s) => <li key={s}>{s}</li>)}</ul></div>}{!!c.callScore.growth.length && <div><h3>Less clear</h3><ul style={{ paddingLeft: 20, margin: "6px 0" }}>{c.callScore.growth.map((s) => <li key={s}>{s}</li>)}</ul></div>}</div></section>}
+      {c?.callScore && <section><h2>From the interview</h2><p>{c.callScore.summary}</p><div className="z-half">{!!c.callScore.strengths.length && <div><h3>Strong points</h3><ul style={{ paddingLeft: 20, margin: "6px 0" }}>{c.callScore.strengths.map((s) => <li key={s}>{about(s)}</li>)}</ul></div>}{!!c.callScore.growth.length && <div><h3>Less clear</h3><ul style={{ paddingLeft: 20, margin: "6px 0" }}>{c.callScore.growth.map((s) => <li key={s}>{about(s)}</li>)}</ul></div>}</div></section>}
     </div>
   );
 }
