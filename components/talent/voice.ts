@@ -24,6 +24,7 @@ const MIC_RATE = 16_000;
 const BARGE_RMS = 0.06;
 const BARGE_FRAMES = 5; // a quarter of a second of talking over her
 const PREROLL = 10; // half a second kept, so the start of an interruption isn't lost
+const KEEP_OPEN = 5000; // the listening line closes after 15 seconds without sound, so a long answer from her would drop it
 
 const b64 = (bufs: ArrayBuffer[]) => {
   let s = "";
@@ -105,6 +106,7 @@ class ServiceVoice implements Voice {
   private pre: ArrayBuffer[] = [];
   private pair: ArrayBuffer[] = [];
   private loud = 0;
+  private sentAt = 0;
   private talking = false;
   private clips: Clip[] = [];
   private nodes = new Set<AudioBufferSourceNode>();
@@ -198,7 +200,7 @@ class ServiceVoice implements Voice {
         this.hush();
         this.ev.barge();
         this.send(this.pre.splice(0));
-      }
+      } else if (this.open && performance.now() - this.sentAt > KEEP_OPEN) this.send([new ArrayBuffer(pcm.byteLength * 2)]); // a moment of silence, never her own voice
       return;
     }
     this.pair.push(pcm);
@@ -213,6 +215,7 @@ class ServiceVoice implements Voice {
     }
     try {
       this.conn.send({ audioBase64: b64(f) });
+      this.sentAt = performance.now();
     } catch { /* the close event deals with it */ }
   }
   say(text: string) {
