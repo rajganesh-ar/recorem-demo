@@ -1,15 +1,18 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Orb, type AvaState } from "@/components/talent/Orb";
-import { browserCan, mine as own, type Levels, type Voice } from "@/components/talent/voice";
+import { browserCan, mine as own, type Levels } from "@/components/talent/voice";
 import { act, tell, type Said, type View } from "./api";
 import { Icon } from "./bits";
 import { AvaVoice } from "./voice";
 
 const QUIET: Levels = { l: 0, low: 0, high: 0 };
-const PAUSE = 2600; // people stop to think, so a short silence doesn't end an answer
-const SHORT = 1500; // but "yes" or "I'm ready" goes sooner
-const SETTLE = 900; // words still being worked out get a little longer
+const PAUSE = 1500; // quiet for this long after a whole sentence means they have finished
+const HOLD = 2800; // but "and", "because" or "um" at the end means there is more to come
+const MORE = /\b(and|but|so|or|because|then|with|to|the|a|an|of|for|in|on|at|my|our|their|is|was|were|if|when|which|that|like|also|um+|uh+|er+)$/i;
+const READY = 900; // "yes, I'm ready" needs no wait
+const SHORT = 2000; // a few words into an answer there is often more to come
+const SETTLE = 700; // words still being worked out get a little longer
 const DEAF = 12_000; // nothing heard for this long: say so, don't just sit there
 const flat = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 const WORD: Record<AvaState, string> = { off: "Ava", connecting: "Connecting…", listening: "Listening to you", thinking: "Ava is thinking…", speaking: "Ava is speaking" };
@@ -32,9 +35,11 @@ export function Talk({ code, v, close, next }: { code: string; v: View; close: (
   const [stop, setStop] = useState(false);
   const [canVoice, setCanVoice] = useState(false);
   const [deaf, setDeaf] = useState(false);
-  const voice = useRef<Voice | null>(null);
+  const voice = useRef<AvaVoice | null>(null);
   const parts = useRef<string[]>([]);
   const partial = useRef("");
+  const nth = useRef(-1); // the question she is on
+  nth.current = q.i;
   const sent = useRef({ text: "", at: 0 });
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const speaking = useRef(false);
@@ -120,14 +125,14 @@ export function Talk({ code, v, close, next }: { code: string; v: View; close: (
   cb.current = answer;
   const wait = (more = 0) => {
     clearTimeout(timer.current);
-    timer.current = setTimeout(() => cb.current(heardAll()), more + (heardAll().split(" ").length < 5 ? SHORT : PAUSE));
+    timer.current = setTimeout(() => cb.current(heardAll()), more + (MORE.test(heardAll().replace(/[^\p{L}\p{N}]+$/u, "")) ? HOLD : nth.current < 0 ? READY : heardAll().split(" ").length < 6 ? SHORT : PAUSE));
   };
   // The last words of an answer can arrive again just after it was sent. They don't belong to the next question.
   const again = (t: string) => Date.now() - sent.current.at < 4000 && ` ${sent.current.text} `.includes(` ${flat(t)} `);
 
   const begin = async (by: "voice" | "typing") => {
     setBusy(true); setErr("");
-    let mine: Voice | null = null;
+    let mine: AvaVoice | null = null;
     if (by === "voice") {
       setMode("voice"); setState("connecting");
       const lang = /Asia\/(Kolkata|Calcutta)/.test(Intl.DateTimeFormat().resolvedOptions().timeZone) ? "en-IN" : "en-US";
@@ -209,10 +214,12 @@ export function Talk({ code, v, close, next }: { code: string; v: View; close: (
         {mode === "voice" && <b className="k-state" role="status">{WORD[state]}</b>}
         <p className={`k-say ${say.length > 170 ? "long" : ""}`} aria-live="polite">{say}</p>
         {mode === "voice" ? <>
-          <p className="k-heard">{draft || (deaf ? "I can't hear you yet. Check that your microphone is on, or choose “Type instead”." : state === "listening" ? "I'm listening. Take your time, and I'll wait until you've finished." : "")}</p>
+          <p className="k-heard">{draft || (state === "listening" && (deaf || voice.current?.silent) ? `I can't hear you yet. ${voice.current?.mic ? `I'm listening through “${voice.current.mic}”. If that's not your microphone, choose another one in your browser's settings` : "Check that your microphone is on"}, or choose “Type instead”.` : state === "listening" ? "I'm listening. Take your time, and I'll wait until you've finished." : "")}</p>
           {err && <p className="k-note bad" role="alert"><Icon n="alert-circle" /> {err}</p>}
           <div className="k-row mid">
-            <button className="k-btn glow lg" disabled={busy || !draft.trim()} onClick={() => answer(heardAll() || draft)}><Icon n="check" /> I've finished</button>
+            {state === "speaking" && !left
+              ? <button key="now" className="k-btn glow lg" onClick={() => voice.current?.hush()}><Icon n="microphone" /> Answer now</button>
+              : <button key="done" className="k-btn glow lg" disabled={busy || !draft.trim()} onClick={() => answer(heardAll() || draft)}><Icon n="check" /> I've finished</button>}
             <button className="k-btn line lg" disabled={busy || state === "speaking"} onClick={() => voice.current?.say(say)}><Icon n="repeat" /> Repeat</button>
             <button className="k-btn line lg" disabled={busy} onClick={swap}><Icon n="keyboard" /> Type instead</button>
           </div>

@@ -6,7 +6,8 @@ import { ASSESSMENTS, mkStep, sid } from "../seed";
 import { audit } from "../state";
 import { addRecord, getState, mutate } from "../store";
 import type { Assessment, Blueprint, DemoState, Job, Step, StepType } from "../types";
-import { BANK, GENERAL, skillComp, START, TEAM, type Comp } from "./bank";
+import { BANK, GENERAL, NOTICE, skillComp, START, TEAM, type Comp } from "./bank";
+import { ADVISES, CONSULTING } from "./skill-questions";
 import { getDb, save } from "./store";
 import type { Client, TJob } from "./types";
 
@@ -44,11 +45,13 @@ const comps = (l: Comp[]) => l.map((c, i) => ({ id: `c${i + 1}`, name: c.name, q
 /** Interview and skills check from the question bank: the job's own must-have skills first, then its industry. */
 export function planFor(j: TJob, employer: string): { steps: Step[]; blueprint: Blueprint; assessment: Assessment } {
   const b = BANK[j.sector] ?? BANK.Other;
-  const own = j.must.slice(0, 2).map((s) => skillComp(s, employer));
+  const own = j.must.slice(0, 2).map((s, i) => skillComp(s, employer, i > 0));
+  const field = j.sector === "Technology" && ADVISES.test(j.title) ? CONSULTING : b.comps;
+  const when = /^(Technology|Finance and office)$/.test(j.sector) ? NOTICE : START;
   const code = /javascript|typescript|react|node|angular|front.?end|full.?stack/i.test([j.title, ...j.must].join(" ")) ? ASSESSMENTS.engineer.coding : undefined;
   return {
     steps: stepsFor(j),
-    blueprint: { persona: "Ava", languages: ["en"], minutes: 7, competencies: comps([START, ...own, ...b.comps.slice(0, own.length ? 2 : 3), TEAM]) },
+    blueprint: { persona: "Ava", languages: ["en"], minutes: 7, competencies: comps([...own, ...field.slice(0, own.length ? 2 : 3), TEAM, when]) },
     assessment: {
       intro: `${b.mcq.length + 1} short work situations${code ? " and one small coding task" : ""}. Pick what you would really do.`,
       minutes: code ? 25 : 8,
@@ -93,12 +96,22 @@ export async function planCode(j: TJob): Promise<string> {
   making.set(j.id, p);
   return p;
 }
+/** A standard plan from before the questions were rewritten. It is drawn again only if nobody changed it and no real person has applied, so everyone on a job gets the same questions. */
+async function dated(p: Job, j: TJob) {
+  if (p.editedAt || p.generatedBy || p.blueprint?.competencies[0]?.question !== START.q) return false;
+  const db = await getDb();
+  return ![...db.applications.values()].some((a) => a.jobId === j.id && !db.people.get(a.candidateId)?.sample);
+}
 export async function planJob(j: TJob): Promise<Job> {
   const code = await planCode(j);
   const s = await getState(code);
   if (!s) throw new Error("This job's plan is missing");
   // Plans made before the answers were spread out had every best answer in the same place.
   const same = (x: Job) => { const q = x.assessment?.questions ?? []; return q.length > 3 && q.every((y) => y.answerIndex === q[0].answerIndex); };
+  if (await dated(s.jobs[0], j)) {
+    const c = (await getDb()).clients.get(j.clientId);
+    if (c) { await mutate(code, (x) => { Object.assign(x.jobs[0], planFor(j, c.name)); }); return (await getState(code))!.jobs[0]; }
+  }
   if (!same(s.jobs[0])) return s.jobs[0];
   await mutate(code, (x) => { const a = x.jobs[0].assessment; if (a && same(x.jobs[0])) a.questions = spread(a.questions); });
   return (await getState(code))!.jobs[0];

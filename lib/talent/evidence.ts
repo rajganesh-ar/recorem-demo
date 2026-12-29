@@ -1,5 +1,6 @@
 import type { CallScore, Job, Line } from "../types";
-import { BANK, START, TEAM } from "./bank";
+import { BANK, NOTICE, START, TEAM } from "./bank";
+import { CONSULTING, SAYS } from "./skill-questions";
 
 /* What can be said about an interview without AI: which questions were answered, and how concretely. It never judges how someone speaks. */
 const STOP = new Set("the a an and or of to in on for with at by is are was were be it its this that they them their you your we our as from about what how when who which would could should do does did done have has had not no yes so if then than into out up over just very really own part real gives give explains explain example specific clear".split(" "));
@@ -34,7 +35,7 @@ export function ruleScore(job: Job, transcript: Line[]): CallScore {
   };
 }
 
-const said = new Map(Object.values(BANK).flatMap((b) => b.comps).concat(START, TEAM).map((c) => [c.q, c.say]));
+const said = new Map(Object.values(BANK).flatMap((b) => b.comps).concat(CONSULTING, NOTICE, START, TEAM).map((c) => [c.q, c.say]));
 /** Answers for questions the bank doesn't know. Never built from the scoring note, or the applicant would read it out. */
 const PLAIN = [
   "I did this most weeks in my last job. Once we were short of people, so I planned the work, did the main part myself and checked it with my manager before we finished. It went well.",
@@ -79,10 +80,11 @@ export function simScript(job: Job, name: string): Line[] {
   add("user", "Yes, I'm ready.", -1);
   comps.forEach((c, i) => {
     add("agent", c.question, i);
-    const skill = /where you used (.+?)[.?] What was your part/.exec(c.question)?.[1];
+    const skill = /where you used (.+?)[.?] What was your part/.exec(c.question)?.[1] ?? /hardest thing you've had to do with (.+?), and how/.exec(c.question)?.[1];
     const held = /^Do you hold (?:a |an )?current (.+?), and/.exec(c.question)?.[1];
     const h = seed(name, i);
-    const known = said.get(c.question);
+    const own = SAYS.get(c.question);
+    const known = own ? pick(own, h >>> 8) : said.get(c.question);
     add("user", c.question === START.q ? pick(STARTS, h) : skill ? pick(SKILLED, h)(skill) : held ? pick(HOLDS, h)(held) : pick(OPEN, h >>> 4) + (known ?? PLAIN[(h >>> 12) % PLAIN.length]) + pick(CLOSE, h >>> 20), i);
   });
   add("agent", closing(name), -2);

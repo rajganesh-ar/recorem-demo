@@ -41,6 +41,7 @@ let j = (await E(`job/${jid}`)).d;
 ok("A new job gets a plan with steps, questions and scenarios", j.plan.steps.length >= 6 && j.plan.blueprint.competencies.length >= 5 && j.plan.assessment.questions.length >= 5, j.plan);
 ok("The next step is to look through the plan", j.steps.find((s) => s.state === "now")?.key === "plan", j.steps);
 ok("The best answers in the skills check aren't all in the same place", new Set(j.plan.assessment.questions.map((q) => q.answerIndex)).size >= 3 && j.plan.assessment.questions.every((q) => q.options[q.answerIndex]), j.plan.assessment.questions.map((q) => q.answerIndex));
+{ const qs = j.plan.blueprint.competencies.map((c) => c.question); ok("No two interview questions are the same, and availability comes last", new Set(qs).size === qs.length && /When could you start/.test(qs.at(-1)), qs); }
 ok("Questions use the job's own skills", j.plan.blueprint.competencies.some((c) => /Opera PMS|Guest Service/.test(c.question)));
 r = await call(emp, "POST", `/api/s/job.${jid}/action`, { type: "job.update", jobId: "x", patch: { title: "Hacked", blueprint: { ...j.plan.blueprint, competencies: j.plan.blueprint.competencies.map((c, i) => (i === 1 ? { ...c, question: "How do you welcome a tired guest?" } : c)) } } });
 j = (await E(`job/${jid}`)).d;

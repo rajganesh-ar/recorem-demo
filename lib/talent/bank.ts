@@ -3,6 +3,7 @@
  * straight away; Recorem AI can then tailor it, and the employer can change every word.
  * "say" is an example answer. It's only ever used by simulated applicants, never to score a real one.
  */
+import { SKILL_Q } from "./skill-questions";
 export interface Comp { name: string; q: string; look: string; say: string }
 export type Mcq = [prompt: string, options: [string, string, string, string], answer: number, competency: string, why: string];
 export interface Bank { comps: Comp[]; mcq: Mcq[]; hands: { title: string; list: string[] } }
@@ -11,14 +12,17 @@ export const START: Comp = { name: "Availability", q: "When could you start, and
 export const TEAM: Comp = { name: "Working with others", q: "Tell me about a time a colleague needed your help. What did you do?", look: "Gives a real example, explains what they did and how it ended", say: "Last month a colleague was behind before a deadline. I finished my own part, took over two of his tasks and we handed it in on time." };
 /** For any must-have skill. */
 const HELD = /\b(certificat\w*|certified|licen[cs]e\w*|registration|diploma|degree|permit|card)\b/i;
-export const skillComp = (s: string, employer: string): Comp => HELD.test(s) ? {
+/** For office and technical jobs, where nobody works shifts. */
+export const NOTICE: Comp = { name: "Availability", q: "When could you start, and how much notice do you need to give?", look: "Gives a clear start date and notice period", say: "My notice period is one month, so I could start in about five weeks." };
+export const skillComp = (s: string, employer: string, second = false): Comp => SKILL_Q[s] ? { name: s, q: SKILL_Q[s].q, look: SKILL_Q[s].look, say: SKILL_Q[s].say[0] } : HELD.test(s) ? {
   name: s,
   q: `Do you hold a current ${s}, and how have you used it at work?`,
   look: `Says whether they hold ${s}, that it is current, and gives a real example of work that needed it`,
   say: `Yes, my ${s} is current and I can bring it with me. I've used it in my last two jobs, and I'd like to bring that to ${employer}.`,
 } : ({
   name: s,
-  q: `Tell me about a recent piece of work where you used ${s}. What was your part, and what was the result?`,
+  // Two skills in one interview shouldn't get the same sentence twice.
+  q: second ? `What is the hardest thing you've had to do with ${s}, and how did you manage it?` : `Tell me about a recent piece of work where you used ${s}. What was your part, and what was the result?`,
   look: `Describes real work with ${s}, their own part in it, and a result`,
   say: `At my last company I used ${s} for about three years. I led one project where I did the main ${s} work myself, tested it with the team, and we cut the time it took by a third. I'd like to bring that to ${employer}.`,
 });

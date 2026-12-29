@@ -38,6 +38,25 @@ export function choose(list: SpeechSynthesisVoice[], lang: string) {
   return [...list].sort((a, b) => rate(b) - rate(a) || a.name.localeCompare(b.name)).find((v) => rate(v) > -99) ?? null;
 }
 
+/** True when the chosen microphone gives no sound at all, not even room noise: usually the wrong one is chosen. */
+async function quietMic(s: MediaStream) {
+  try {
+    const a = new AudioContext();
+    const n = a.createAnalyser();
+    a.createMediaStreamSource(s).connect(n);
+    const b = new Float32Array(n.fftSize);
+    let sound = false;
+    for (let i = 0; i < 24 && !sound; i++) {
+      await pause(50);
+      n.getFloatTimeDomainData(b);
+      sound = b.some((x) => x !== 0);
+    }
+    const ran = a.state === "running";
+    void a.close();
+    return ran && !sound;
+  } catch { return false; }
+}
+
 /** The browser's own speech, used when the live voice isn't available. */
 class PlainVoice implements Voice {
   private rec: Rec | null = null;
@@ -48,12 +67,18 @@ class PlainVoice implements Voice {
   private cur: { text: string; at: number } | null = null;
   private pulse = 0;
   private fails = 0;
+  private begun = false; // nothing counts as an answer before she has spoken
+  mic = "";
+  silent = false;
   constructor(private ev: VoiceEvents, private lang: string) {}
 
   async start() {
     if (!Ears() || !("speechSynthesis" in window)) throw new Error(NO_EARS);
     try {
-      (await navigator.mediaDevices.getUserMedia({ audio: true })).getTracks().forEach((t) => t.stop());
+      const s = await navigator.mediaDevices.getUserMedia({ audio: true });
+      this.mic = (s.getAudioTracks()[0]?.label ?? "").replace(/^(Default|Communications) - /, "").replace(/\s*\([0-9a-f]{4}:[0-9a-f]{4}\)$/i, "");
+      this.silent = await quietMic(s);
+      s.getTracks().forEach((t) => t.stop());
     } catch (e) {
       throw new Error((e as Error)?.name === "NotFoundError" ? NO_MIC : BLOCKED);
     }
@@ -61,8 +86,9 @@ class PlainVoice implements Voice {
     if (this.dead) return;
     // Some browsers have the button but no service behind it. Find out now, not after her first question.
     await new Promise<void>((ok, bad) => {
-      const t = setTimeout(ok, 1500);
-      this.listen((m) => { clearTimeout(t); bad(new Error(m)); });
+      let settled = false;
+      const t = setTimeout(() => { settled = true; ok(); }, 1500);
+      this.listen((m) => { if (settled) return this.ev.failed(m); settled = true; clearTimeout(t); bad(new Error(m)); });
     });
   }
   private listen(refuse?: (m: string) => void) {
@@ -74,7 +100,7 @@ class PlainVoice implements Voice {
     r.continuous = !/Android/i.test(navigator.userAgent); // phones repeat themselves in this mode
     let open = "";
     r.onresult = (e) => {
-      if (this.rec !== r) return;
+      if (this.rec !== r || !this.begun) return;
       this.pulse = 1;
       this.fails = 0;
       open = "";
@@ -98,10 +124,11 @@ class PlainVoice implements Voice {
       if (open) this.ev.heard(open); // it stopped before settling the last words, so keep them
       setTimeout(() => this.listen(), 80);
     };
-    try { r.start(); } catch { this.rec = null; }
+    try { r.start(); } catch { this.rec = null; setTimeout(() => this.listen(), 400); }
   }
   say(text: string) {
     if (this.dead) return;
+    this.begun = true;
     this.parts.push(...(text.replace(/\bSAP\b/g, "S A P").match(/[^.!?\n]+[.!?]*/g) ?? []).map((x) => x.trim()).filter(Boolean));
     if (this.talking) return;
     this.talking = true;
@@ -158,19 +185,27 @@ export class AvaVoice implements Voice {
   private started = false;
   private off = false;
   private swapped = false;
+  private spoke = false; // somebody has heard her
+  private waiting: string[] = []; // what she still has to say when nobody has
   constructor(private ev: VoiceEvents, private lang: string, live: VoiceLine | null) {
     this.v = live ? new LiveVoice(this.only({ ...ev, note: () => this.gone() }), lang, live) : new PlainVoice(ev, lang);
   }
   /** Nothing from the live voice counts once it has gone. */
   private only(e: VoiceEvents): VoiceEvents {
     const on = () => !this.swapped && !this.off;
-    return { partial: (t) => on() && e.partial(t), heard: (t) => on() && e.heard(t), speaking: (x) => on() && e.speaking(x), barge: () => on() && e.barge(), failed: (m) => on() && e.failed(m), note: () => on() && e.note?.("") };
+    return { partial: (t) => on() && e.partial(t), heard: (t) => on() && e.heard(t), speaking: (x) => { if (!on()) return; if (x) { this.spoke = true; this.waiting = []; } e.speaking(x); }, barge: () => on() && e.barge(), failed: (m) => on() && e.failed(m), note: () => on() && e.note?.("") };
   }
   /** The shared code says so just before it changes to the browser's voice. */
   private gone() {
     this.swapped = true;
+    this.v.hush();
     this.v.stop();
-    if (this.started && !this.off) this.ev.failed(DROPPED);
+    if (!this.started || this.off) return;
+    if (this.spoke) return this.ev.failed(DROPPED);
+    // Nobody has heard her yet, so the browser's voice can be hers from the first word.
+    const p = new PlainVoice(this.ev, this.lang);
+    this.v = p;
+    p.start().then(() => { if (!this.off) this.waiting.splice(0).forEach((t) => p.say(t)); }, (e) => !this.off && this.ev.failed((e as Error).message));
   }
   async start() {
     await this.v.start();
@@ -181,9 +216,12 @@ export class AvaVoice implements Voice {
     }
     this.started = true;
   }
+  /** The microphone in use, by name, and whether it gives no sound at all. Known for the browser's voice only. */
+  get mic() { return this.v instanceof PlainVoice ? this.v.mic : ""; }
+  get silent() { return this.v instanceof PlainVoice && this.v.silent; }
   stop() { this.off = true; this.v.stop(); }
-  say(t: string) { this.v.say(t); }
-  hush() { this.v.hush(); }
+  say(t: string) { if (!this.spoke && !this.swapped) this.waiting.push(t); this.v.say(t); }
+  hush() { this.waiting = []; this.v.hush(); }
   levels() { return this.v.levels(); }
   now() { return this.v.now(); }
 }
