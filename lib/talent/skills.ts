@@ -183,3 +183,5 @@ export function findSkills(text: string): { name: string; n: number; first: numb
   return out.sort((a, b) => b.n - a.n || a.first - b.first);
 }
 export const skillsIn = (t: string) => findSkills(t).map((x) => x.name);
+/** The text with every skill name taken out, so a word inside one ("Warehouse Operations") isn't read as a kind of job too. */
+export const withoutSkills = (t: string) => RX.reduce((s, [, rx]) => s.replace(rx, " "), t.toLowerCase());

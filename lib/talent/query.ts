@@ -1,5 +1,5 @@
 import { findCity } from "./parse";
-import { skillsIn } from "./skills";
+import { skillsIn, withoutSkills } from "./skills";
 import type { Applicant, Filters } from "./types";
 
 export const NO_FILTERS: Filters = { skills: [], anySkills: [], minYears: null, maxYears: null, region: null, location: null, noticeMax: null, text: null };
@@ -13,12 +13,17 @@ export function readQuestion(q: string): Filters {
   if (/\bor\b|\beither\b/i.test(q) && sk.length > 1) f.anySkills = sk;
   else f.skills = sk;
   const range = /(\d{1,2})\s*(?:-|–|to|and)\s*(\d{1,2})\s*(?:years?|yrs?)/i.exec(q);
-  const less = /(?:less than|under|below|up to|at most|maximum(?: of)?)\s*(\d{1,2})\s*(?:years?|yrs?)/i.exec(q);
+  // Years are kept to one decimal, so "more than 5" starts at 5.1 and "under 5" ends at 4.9. "At least", "5+" and "up to" include the number itself.
+  const over = /(?:more than|over|above|greater than|beyond)\s*(\d{1,2})\s*\+?\s*(?:years?|yrs?)/i.exec(q);
+  const under = /(?:less than|fewer than|under|below)\s*(\d{1,2})\s*(?:years?|yrs?)/i.exec(q);
+  const less = /(?:up to|at most|maximum(?: of)?|no more than)\s*(\d{1,2})\s*(?:years?|yrs?)/i.exec(q);
   const more = /(\d{1,2})\s*\+?\s*(?:or more\s*)?(?:years?|yrs?)/i.exec(q);
   if (range) [f.minYears, f.maxYears] = [+range[1], +range[2]];
   else if (less) f.maxYears = +less[1];
+  else if (under) f.maxYears = Math.max(0, (+under[1] * 10 - 1) / 10);
+  else if (over) f.minYears = (+over[1] * 10 + 1) / 10;
   else if (more) f.minYears = +more[1];
-  f.role = ROLES.exec(q)?.[1].toLowerCase() ?? null;
+  f.role = ROLES.exec(withoutSkills(q))?.[1].toLowerCase() ?? null;
   const c = findCity(q);
   if (c) f.location = c.city;
   else if (/\bindia\b/i.test(q)) f.region = "IN";
@@ -62,8 +67,8 @@ export function describe(f: Filters): string {
   if (f.skills.length) p.push(`with ${f.skills.join(" and ")}`);
   if (f.anySkills.length) p.push(`with ${f.anySkills.join(" or ")}`);
   if (f.minYears !== null && f.maxYears !== null) p.push(`with ${f.minYears} to ${f.maxYears} years' experience`);
-  else if (f.minYears !== null) p.push(`with ${f.minYears} or more years' experience`);
-  else if (f.maxYears !== null) p.push(`with up to ${f.maxYears} years' experience`);
+  else if (f.minYears !== null) p.push(f.minYears % 1 ? `with more than ${Math.floor(f.minYears)} years' experience` : `with ${f.minYears} or more years' experience`);
+  else if (f.maxYears !== null) p.push(f.maxYears % 1 ? `with under ${Math.ceil(f.maxYears)} years' experience` : `with up to ${f.maxYears} years' experience`);
   if (f.location) p.push(`in ${f.location}`);
   if (f.region) p.push(`in ${f.region === "IN" ? "India" : f.region === "US" ? "the US" : f.region === "GCC" ? "the Gulf" : f.region === "SEA" ? "Southeast Asia" : "other countries"}`);
   if (f.noticeMax !== null) p.push(f.noticeMax === 0 ? "who can start immediately" : `who can start within ${f.noticeMax} days`);
