@@ -132,7 +132,7 @@ export default function Hub({ params }: { params: Promise<{ code: string }> }) {
             {realOn ? <span className="chip ok">On until {new Date(state!.realCallsUntil!).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span> : <span className="chip">Off: applicants get the simulated call</span>}
             <div className="note" style={{ marginTop: 3 }}>
               {modes?.voice !== "real"
-                ? "Needs the ElevenLabs keys on the server first (see NEEDS-FROM-YOU.md)."
+                ? "Real calls aren't connected on this server yet."
                 : "When on, anyone who applies in this session, enters their number and ticks consent gets a real call from Ava. Turns off by itself after 2 hours. Simulated applicants never get real calls. On a Twilio trial, verify the number in Twilio first."}
             </div>
           </div>
@@ -149,10 +149,10 @@ export default function Hub({ params }: { params: Promise<{ code: string }> }) {
             {inb ? <span className="chip ok">On until {new Date(inb.until).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span> : <span className="chip">Off: callers hear there's no interview open</span>}
             <div className="note" style={{ marginTop: 3 }}>
               {modes?.voice !== "real" ? (
-                "Needs the ElevenLabs keys on the server first (see NEEDS-FROM-YOU.md)."
+                "Real calls aren't connected on this server yet."
               ) : inb ? (
                 <>
-                  Candidates open the Mobile page, choose a role, confirm the role and company, then phone <b className="mono" style={{ color: "var(--ink)", fontSize: 15 }}>{fmtUs(inb.number) ?? "your ElevenLabs number"}</b>. Watch it in the Employer console under Live calls.
+                  Candidates open the Mobile page, choose a role, confirm the role and company, then phone <b className="mono" style={{ color: "var(--ink)", fontSize: 15 }}>{fmtUs(inb.number) ?? "the interview number"}</b>. Watch it in the Employer console under Live calls.
                 </>
               ) : (
                 `Candidates confirm the role and company on the Mobile page before they see the number. Ava checks both on the call before she starts. Anyone who hasn't confirmed is asked to do that first. Turns off by itself after ${CALL_IN_HOURS} hours.`
@@ -160,7 +160,7 @@ export default function Hub({ params }: { params: Promise<{ code: string }> }) {
             </div>
             {inPath && (
               <div className="note" style={{ marginTop: 6 }}>
-                First time only: paste this address into ElevenLabs (steps in SETUP.md). Keep it private.{" "}
+                First time only: paste this address into the voice service (steps in SETUP.md). Keep it private.{" "}
                 <button className="btn sm" onClick={() => navigator.clipboard.writeText(origin + inPath).then(() => setMsg("Address copied."), () => setMsg("Couldn't copy."))}>
                   <i className="ti ti-copy" /> Copy address
                 </button>

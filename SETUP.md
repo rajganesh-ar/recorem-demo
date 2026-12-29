@@ -259,3 +259,69 @@ Why Railway suits the demo: the server stays running, so there are no function t
 - **"I'd rather talk to a person"** on the candidate's call screen. The request is logged, and a "Wants a person" chip appears for the employer and the reviewer.
 
 What you need to provide is in `NEEDS-FROM-YOU.md`.
+
+## 7. One system: jobs, live interviews, review and careers pages
+
+| Address | Who it's for |
+|---|---|
+| `/app` | Employers and Recorem's team. The whole portal. |
+| `/careers` | Everyone looking for work. `/careers/<employer>` is one employer's own page, and what gets embedded on their site. |
+| `/j/<code>` | Short link and QR code for one job. |
+| `/me/<code>` | One candidate's private page: progress, interview with Ava, skills check, messages, interview times, offer. |
+| `/me/verified/<code>` | The evidence behind a "Verified by Recorem" badge. Only there while the candidate keeps it on. |
+| `/s` | The earlier phone and test centre walkthrough. |
+
+### a) The flow
+1. **The employer creates the job.** Pick a ready-made role or paste a description. The portal writes the description, hiring plan, interview questions and work scenarios, then always shows the next step.
+2. **They publish and share it:** link, QR code, poster, post text, website embed, job feed.
+3. **People apply and talk to Ava,** any number at the same time. Every CV gets a summary. The Live room shows everyone at once, with a big-screen mode for events.
+4. **Recorem only reviews.** The review desk checks the evidence and passes people on as verified, or with a question. Recorem's team can't make offers, set interview times or turn people down.
+5. **The employer decides:** interview times, offer, or a kind no with a reason and optional feedback.
+
+### b) Who can sign in
+- **Recorem's team** uses `DEMO_PASSCODE`. On a hosted server without it, `/app` stays closed. On your own PC it opens without one. The box at the top right shows the portal as any employer sees it.
+- **An employer** uses its own access code: Connectors, pick the employer, "Make an access code". They sign in at `/app#signin` and see only their own jobs and people. A new code signs out everyone using the old one.
+
+### c) Settings
+| Setting | What it does |
+|---|---|
+| `ANTHROPIC_API_KEY` | Written descriptions, CV summaries, follow-up questions, interview scoring, fuller answers from Ava. Without it, all of these fall back to built-in rules, and the interview shows how much was covered instead of an AI score. |
+| `ELEVENLABS_API_KEY` | Live voice. Without it, Ava uses the browser's own voice (Chrome or Edge), and candidates can always type. |
+| `ELEVENLABS_VOICE_ID` | Optional. Without it she uses the phone agent's voice (`ELEVENLABS_AGENT_ID`), then a standard one. |
+| `VOICE_TTS_MODEL`, `VOICE_STT_MODEL` | Optional. Default `eleven_flash_v2_5` (quickest) and `scribe_v3_live`. |
+| `VOICE_DAILY_CHARS` | Optional. Most characters Ava may speak in a day, default 100000. Counted per running server. |
+| `TALENT_DATA_DIR` | Optional. Where data is kept when there is no `DATABASE_URL`. Default `.data/talent`. |
+| `NEXT_DIST` | Optional. Another folder for the built app, so two copies can run on one PC. |
+| `TALENT_ALLOW_LOCAL_HOOKS` | Tests only. Never set it on a hosted server. |
+
+The ElevenLabs key needs access to Text to Speech and Speech to Text. Put keys in `.env.local` on your PC, or in Railway's Variables. Never in the code.
+
+**Phones and the microphone:** browsers only allow the microphone on `https` addresses or on the PC itself. On your office Wi-Fi, phones can apply and type their answers. Speaking from a phone needs the hosted address.
+
+### d) What leaves the server
+- With an AI key: interview answers, CV text and questions to Ava go to the AI service. Names, contacts and birth dates are removed from CV reviews and training files first.
+- With a voice key: microphone audio and the words Ava speaks go to ElevenLabs. She stops listening after 90 quiet seconds.
+
+### e) Rules built in
+- A person makes every hiring decision. Nothing rejects anyone by itself, Ava refuses to move people, and turning someone down needs a job-related reason.
+- Names, age, gender and address never affect a match score.
+- Candidates can ask for a person at any time. It never counts against them.
+- CVs are used for training only when the person opted in.
+- Only made-up people can have a simulated interview, and they are marked "simulated" everywhere.
+
+### f) Bringing CVs in
+Small batches: Talent pool, "Add CVs". Large folders, with the server running:
+```
+npx tsx scripts/import-cvs.ts http://localhost:3100 <extracted.jsonl> <folder> "<who confirmed the opt-in, and when>"
+```
+
+### g) Sample activity
+The settings button at the top right loads five made-up employers and about 260 made-up people across healthcare, trades, hospitality, logistics, manufacturing and technology. They are marked everywhere and come off in one click. Real people are never touched.
+
+### h) Limits
+- Runs on **one** server process. Don't scale the Railway service past one replica.
+- Connectors that work: careers embed, link, webhooks (Slack, Zapier, Make, n8n), candidate API, XML and JSON job feeds, CSV. Not built: Greenhouse, Bullhorn, Zoho Recruit, Naukri, LinkedIn, WhatsApp.
+- Emails and texts aren't sent. Candidates keep their private link, and messages show on their page.
+
+### i) Tests
+Each needs its own server with an empty `TALENT_DATA_DIR`; the first lines of each file say how to start it: `scripts/flow-test.mjs` (the whole journey with five people at once), `scripts/talent-test.mjs`, `scripts/e2e.js`, `scripts/talent-ai-test.mjs`, `scripts/talent-voice-test.mjs`. The last two use stand-ins, so they check the wiring, not the quality of the real AI or voice.

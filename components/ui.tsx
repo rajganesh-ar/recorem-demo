@@ -156,7 +156,15 @@ export function CallTimer({ c }: { c: Candidate }) {
   return <span className="mono">{mmss(c.call.durationSecs && c.call.status === "done" ? c.call.durationSecs : s)}</span>;
 }
 
-export function Loading() {
+export function Loading({ error }: { error?: string | null }) {
+  if (error && !/Connection lost/.test(error))
+    return (
+      <div className="empty">
+        <b>Session not found</b>
+        <p>Check the code or the link. Codes have four letters or numbers.</p>
+        <a className="btn" href="/s">Enter another code</a>
+      </div>
+    );
   return (
     <div className="empty">
       <i className="ti ti-loader-2 spin" /> Loading demo…

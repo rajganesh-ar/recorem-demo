@@ -1,4 +1,5 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import { AccessToken } from "livekit-server-sdk";
 
 /**
@@ -12,7 +13,8 @@ const SECRET = process.env.LIVEKIT_API_SECRET;
 
 export const videoMode: "real" | "mock" = URL_ && KEY && SECRET ? "real" : "mock";
 
-export const roomName = (code: string, candidateId: string) => `recorem-${code}-${candidateId}`;
+/** A record's code is its owner's secret, so the room is named after a fingerprint of it. */
+export const roomName = (code: string, candidateId: string) => `recorem-${code.length > 8 ? createHash("sha256").update(code).digest("hex").slice(0, 16) : code}-${candidateId}`;
 
 export async function videoToken(room: string, identity: string, name: string): Promise<{ url: string; token: string } | null> {
   if (videoMode !== "real") return null;

@@ -1,71 +1,20 @@
-"use client";
-import { useEffect, useState } from "react";
-import type { Modes } from "@/lib/types";
+import type { Metadata } from "next";
+import "@/components/portal/portal.css";
 
-export default function Home() {
-  const [modes, setModes] = useState<Modes | null>(null);
-  const [pass, setPass] = useState("");
-  const [join, setJoin] = useState("");
-  const [err, setErr] = useState("");
-  const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    fetch("/api/session").then((r) => r.json()).then(setModes);
-  }, []);
-  const start = async () => {
-    setBusy(true);
-    setErr("");
-    const r = await fetch("/api/session", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ passcode: pass }) });
-    const j = await r.json();
-    setBusy(false);
-    if (!r.ok) return setErr(j.error);
-    location.href = `/s/${j.code}`;
-  };
-  const Row = ({ k, v, live }: { k: string; v: string; live: boolean }) => (
-    <div style={{ display: "flex", justifyContent: "space-between", padding: "6px 0", borderBottom: "1px solid var(--line)", fontSize: 13 }}>
-      <span>{k}</span>
-      <span className={`chip ${live ? "ok" : "warn"}`}>{v}</span>
-    </div>
-  );
+export const metadata: Metadata = { title: "Recorem", description: "Hire people whose skills are checked." };
+/** The front door: one for employers, one for people looking for work. */
+export default function Page() {
   return (
-    <div className="app">
-      <div className="hdr">
-        <img src="/logo-white.svg" alt="Recorem" />
-        <span className="prod">Live demo</span>
-      </div>
-      <div style={{ maxWidth: 860, margin: "40px auto", padding: "0 20px", width: "100%" }}>
-        <h1 style={{ fontSize: 34, margin: "0 0 6px", letterSpacing: "-.02em" }}>Recorem live demo</h1>
-        <p style={{ color: "var(--ink2)", marginTop: 0 }}>Four devices, one hiring journey: an employer drafts a job with Recorem AI, a candidate applies on their phone and gets a real AI phone interview, a partner centre runs the practical on an iPad, and a human reviewer decides. All employers and sample candidates are fictional.</p>
-        <div className="grid2" style={{ marginTop: 24 }}>
-          <div className="card pad">
-            <h3 style={{ marginTop: 0 }}>Start a new demo</h3>
-            {modes?.passcode && <input className="in" type="password" placeholder="Demo passcode" value={pass} onChange={(e) => setPass(e.target.value)} style={{ marginBottom: 10 }} />}
-            <button className="btn pri" disabled={busy} onClick={start}>
-              <i className="ti ti-player-play" /> {busy ? "Starting…" : "Start demo session"}
-            </button>
-            {err && <div className="err">{err}</div>}
-            <h3>Join a demo</h3>
-            <div style={{ display: "flex", gap: 8 }}>
-              <input className="in mono-in" placeholder="CODE" maxLength={4} value={join} onChange={(e) => setJoin(e.target.value.toUpperCase())} />
-              <button className="btn" disabled={join.length !== 4} onClick={() => (location.href = `/s/${join}`)}>
-                Join
-              </button>
-            </div>
-          </div>
-          <div className="card pad">
-            <h3 style={{ marginTop: 0 }}>What is live right now</h3>
-            {modes ? (
-              <>
-                <Row k="Recorem AI: drafting and scoring" v={modes.ai === "claude" ? "Live" : "Simulated"} live={modes.ai === "claude"} />
-                <Row k="Phone interview" v={modes.voice === "real" ? "Real calls" : "Simulated"} live={modes.voice === "real"} />
-                <Row k="Saved demo sessions" v={modes.store === "postgres" ? "Postgres" : modes.store === "supabase" ? "Supabase" : "Lost on restart"} live={modes.store !== "memory"} />
-              </>
-            ) : (
-              <div className="note">Checking…</div>
-            )}
-            <p className="note" style={{ marginTop: 10 }}>Real calls only go to numbers on the call allowlist (people who agreed to take part). Everyone else gets a simulated call.</p>
-          </div>
+    <div className="z" style={{ background: "radial-gradient(90% 70% at 50% 0%, #1B2050 0%, #0B1022 70%)", color: "#fff", overflow: "auto" }}>
+      <main style={{ margin: "auto", padding: "48px 24px", width: "min(880px,100%)", boxSizing: "border-box" }}>
+        <img src="/brand/recorem-on-dark.svg" alt="Recorem" style={{ height: 34, marginBottom: 44 }} />
+        <h1 style={{ fontSize: "clamp(32px,6vw,54px)", lineHeight: 1.06, letterSpacing: "-.03em", maxWidth: 680, textWrap: "balance" }}>Hire people whose skills are checked</h1>
+        <p style={{ fontSize: 18, color: "#AEB7D0", maxWidth: 560, margin: "18px 0 40px" }}>Describe the job. Ava interviews everyone who applies, a person at Recorem checks the evidence, and you decide.</p>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,300px),1fr))", gap: 16 }}>
+          {([["/app", "I'm hiring", "Create jobs, meet verified people, see every step.", "ti-briefcase"], ["/careers", "I'm looking for work", "See open jobs and apply in a minute. Always free.", "ti-search"]] as const).map(([to, t, s, ic]) => <a key={to} href={to} style={{ background: "#FFFFFF0F", border: "1px solid #FFFFFF26", borderRadius: 16, padding: "26px 28px", color: "#fff", textDecoration: "none" }}><i className={`ti ${ic}`} style={{ fontSize: 26, color: "#8FE3FF" }} /><b style={{ display: "block", fontSize: 21, margin: "12px 0 4px" }}>{t}</b><span style={{ color: "#AEB7D0" }}>{s}</span></a>)}
         </div>
-      </div>
+        <p style={{ marginTop: 40, fontSize: 13.5 }}><a href="/s" style={{ color: "#8E98AF" }}>Phone and test centre walkthrough</a></p>
+      </main>
     </div>
   );
 }

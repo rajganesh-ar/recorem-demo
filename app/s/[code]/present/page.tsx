@@ -9,10 +9,10 @@ import { CallTimer, Coverage, Feed, Loading, QR, Toasts, ScriptDrawer, Transcrip
 /** Big-screen view for the client: where the story is, what is happening live. */
 export default function Present({ params }: { params: Promise<{ code: string }> }) {
   const { code } = use(params);
-  const { state, modes, presence } = useDemo(code, 1000, "present");
+  const { state, modes, error, presence } = useDemo(code, 1000, "present");
   const [origin, setOrigin] = useState("");
   useEffect(() => setOrigin(location.origin), []);
-  if (!state) return <Loading />;
+  if (!state) return <Loading error={error} />;
   // follow the newest real (not simulated) candidate; fall back to any live one
   const live = state.candidates.filter((c) => !c.sample);
   const c = live.find((x) => !x.auto) ?? live[0];

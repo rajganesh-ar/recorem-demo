@@ -3,13 +3,16 @@ import { followUps } from "@/lib/ai";
 import { getState, mutate } from "@/lib/store";
 import { audit } from "@/lib/state";
 import { ensureVideo } from "@/lib/engine";
+import { gate } from "@/lib/gate";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
 
 /** "Explain your own work" questions for the video interviewer, built from the candidate's own evidence. */
 export async function POST(req: Request, { params }: { params: Promise<{ code: string }> }) {
-  const code = (await params).code.toUpperCase();
+  const g = await gate(req, (await params).code, "evidence");
+  if (g instanceof NextResponse) return g;
+  const code = g.code;
   const { candidateId } = (await req.json()) as { candidateId: string };
   const s = await getState(code);
   const c = s?.candidates.find((x) => x.id === candidateId);

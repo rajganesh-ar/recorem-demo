@@ -9,6 +9,12 @@ export interface Check {
   fix?: { label: string; add?: StepType; remove?: StepType; before?: StepType; routeToHuman?: boolean };
 }
 
+/** Which local rules apply, read from the job's location. */
+export const isNyc = (l: string) => /new york city|\bnyc\b|manhattan|brooklyn/i.test(l);
+const isTexas = (l: string) => /\bTX\b|texas|dallas|houston|austin|plano|irving|frisco|fort worth|san antonio/i.test(l);
+const isIndia = (l: string) => /india|chennai|bengaluru|bangalore|hyderabad|pune|mumbai|delhi|noida|gurugram|gurgaon|kolkata|coimbatore|kochi|ahmedabad|jaipur|madurai/i.test(l);
+const isGulf = (l: string) => /dubai|abu dhabi|sharjah|\buae\b|emirates|doha|qatar|riyadh|jeddah|dammam|saudi|muscat|oman|kuwait|manama|bahrain/i.test(l);
+
 const idx = (steps: Step[], t: StepType) => steps.findIndex((s) => s.type === t);
 const has = (steps: Step[], t: StepType) => idx(steps, t) >= 0;
 
@@ -30,7 +36,7 @@ export function runChecks(job: Pick<Job, "slug" | "location" | "assessment">, st
   else if (has(steps, "offer") && idx(steps, "human_review") > idx(steps, "offer"))
     push({ id: "review-before-offer", layer: "Platform red line", severity: "block", text: "Human review must come before the offer." });
   if (has(steps, "background_check") && (!has(steps, "offer") || idx(steps, "background_check") < idx(steps, "offer")))
-    push({ id: "bg-after-offer", layer: job.location === "New York City, NY" ? "Law for the location" : "Platform red line", severity: "block", text: job.location === "New York City, NY" ? "NYC Fair Chance Act: criminal history only after a conditional offer." : "Background checks run only after a conditional offer. No criminal pass/fail badge.", fix: { label: "Move after offer", remove: "background_check" } });
+    push({ id: "bg-after-offer", layer: isNyc(job.location) ? "Law for the location" : "Platform red line", severity: "block", text: isNyc(job.location) ? "NYC Fair Chance Act: criminal history only after a conditional offer." : "Background checks run only after a conditional offer. No criminal pass/fail badge.", fix: { label: "Move after offer", remove: "background_check" } });
 
   if (!out.some((c) => c.layer === "Platform red line")) {
     push({ id: "rl-ok-1", layer: "Platform red line", severity: "ok", text: "AI never rejects: a named human decides every outcome." });
@@ -39,15 +45,22 @@ export function runChecks(job: Pick<Job, "slug" | "location" | "assessment">, st
   }
 
   // ---- Law for the location (illustrative)
-  if (job.location === "New York City, NY") {
+  if (isNyc(job.location)) {
     if (has(steps, "ai_call") || has(steps, "assessment")) {
       if (!has(steps, "aedt_notice"))
         push({ id: "nyc-ll144", layer: "Law for the location", severity: "block", text: "NYC Local Law 144: automated tools need a bias audit summary and notice to candidates 10 business days before use.", fix: { label: "Add AEDT notice", add: "aedt_notice", before: "ai_call" } });
       else push({ id: "nyc-ll144-ok", layer: "Law for the location", severity: "ok", text: "NYC LL144 notice and bias-audit summary in place." });
     }
     push({ id: "nyc-salary", layer: "Law for the location", severity: "ok", text: "NYC pay transparency: pay range shown on the posting." });
-  } else if (job.location === "Remote, US") {
+  } else if (/remote/i.test(job.location) && !isIndia(job.location) && !isGulf(job.location)) {
     push({ id: "remote", layer: "Law for the location", severity: "warn", text: "Remote US: rules follow the candidate's state. Recorem applies the strictest pack (NYC, IL, CO, CA) by default." });
+  } else if (isIndia(job.location)) {
+    push({ id: "in", layer: "Law for the location", severity: "ok", text: "India: the Digital Personal Data Protection Act needs clear consent and a way to withdraw it. Both are built in." });
+    push({ id: "in-pay", layer: "Law for the location", severity: "ok", text: "Pay is shown on the posting, and candidates never pay a fee." });
+  } else if (isGulf(job.location)) {
+    push({ id: "gcc", layer: "Law for the location", severity: "ok", text: "Gulf: recruitment costs may not be passed to the worker, and personal data needs consent. Both are built in." });
+  } else if (!isTexas(job.location)) {
+    push({ id: "other", layer: "Law for the location", severity: "warn", text: `Check the local hiring and privacy rules${job.location ? ` for ${job.location}` : ""}. Consent, human review and equal questions are always on.` });
   } else {
     push({ id: "tx", layer: "Law for the location", severity: "ok", text: "Texas: no state AI-hiring statute for private employers; federal EEOC, ADA and FCRA apply." });
     push({ id: "tx-consent", layer: "Law for the location", severity: "ok", text: "Call recording: Texas is one-party consent; Recorem asks everyone anyway." });

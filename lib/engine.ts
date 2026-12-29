@@ -3,14 +3,16 @@ import { after } from "next/server";
 import type { AssistPart, Candidate, DemoState, Job, Location, StepType, ProctorEnv, ProctorKind, ProctorPhase, ProctorRun, Step, VideoRun } from "./types";
 import { roomName } from "./video";
 import { KINDS, PHASE_LABEL, PK } from "./integrity";
-import { getState, inboundSessions, mutate } from "./store";
+import { getState, inboundSessions, isRecord, mutate } from "./store";
+import { shortCode } from "./talent/short";
 import { CALL_IN_MINUTES, callInConfirmed, callInOpen, realCallsOn } from "./callin";
 import { audit, newCandidate } from "./state";
 import { canCallReal, fetchConversation, normalisePhone, placeCall, voiceMode } from "./voice";
 import { mkStep, sid } from "./seed";
 import { callScript } from "./mint";
 import { scenarioById } from "./scenarios";
-import { scoreCall, scoreVideoInterview } from "./ai";
+import { aiMode, scoreCall, scoreVideoInterview } from "./ai";
+import { ruleScore } from "./talent/evidence";
 import { blocking, runChecks } from "./rules";
 import { autopilotDue, autopilotStep, jitterScore } from "./autopilot";
 
@@ -26,7 +28,7 @@ const findJ = (s: DemoState, id: string) => {
 };
 
 /** Who the employer console acts as in this demo. */
-const employerUser = (s: DemoState) => (scenarioById(s.scenario).client ? `${scenarioById(s.scenario).client!.name} hiring team` : "Dana Ruiz");
+const employerUser = (s: DemoState) => (isRecord(s.code) ? "Hiring team" : scenarioById(s.scenario).client ? `${scenarioById(s.scenario).client!.name} hiring team` : "Dana Ruiz");
 
 /* ---------------------------------------------------------------- calls */
 
@@ -221,7 +223,13 @@ async function runScoring(code: string, candidateId: string) {
   const c = findC(s, candidateId);
   const j = findJ(s, c.jobId);
   try {
-    let score = await scoreCall(j, c.call.transcript, c.language, !!c.auto?.mockAI);
+    // A real person is never given made-up scores: without Recorem AI, a plain check of what they covered is used.
+    let score = c.call.mode === "web" && aiMode !== "claude" ? ruleScore(j, c.call.transcript) : await scoreCall(j, c.call.transcript, c.language, !!c.auto?.mockAI).catch((e) => {
+      // If the AI can't be reached, nobody who talked to Ava in the browser is left waiting: the plain check is used and labelled.
+      if (c.call.mode !== "web") throw e;
+      console.error("[score, plain check used]", (e as Error).message);
+      return ruleScore(j, c.call.transcript);
+    });
     if (c.auto && score.by === "mock") score = jitterScore(score, c.auto.n);
     await mutate(code, (st) => {
       const cc = findC(st, candidateId);
@@ -245,8 +253,9 @@ async function runScoring(code: string, candidateId: string) {
       cc.scoreStatus = "done";
       if (cc.stage === "interviewed") cc.stage = "assessment";
       if (cc.auto) cc.auto.nextAt = Date.now() + 6000;
-      audit(st, score.by === "claude" ? "Recorem AI" : "Recorem AI (simulated)", `Scored ${cc.name}'s interview: ${score.overall}/100, recommends “${score.recommendation.replace("_", " ")}”. A human decides.`, { candidateId });
-      audit(st, "Recorem", `Skills check link sent to ${cc.name}'s phone`, { candidateId });
+      if (score.by === "rules") audit(st, "Recorem", `Checked how much of the plan ${cc.name}'s answers covered (${score.overall}/100, rules only, not AI). A person reads the answers.`, { candidateId });
+      else audit(st, score.by === "claude" ? "Recorem AI" : "Recorem AI (simulated)", `Scored ${cc.name}'s interview: ${score.overall}/100, recommends “${score.recommendation.replace("_", " ")}”. A human decides.`, { candidateId });
+      if (cc.call.mode !== "web") audit(st, "Recorem", `Skills check link sent to ${cc.name}'s phone`, { candidateId });
     });
   } catch (e) {
     await mutate(code, (st) => {
@@ -703,11 +712,11 @@ export async function act(code: string, a: Action): Promise<{ ok: true; candidat
       });
       return { ok: true };
     case "secure.code":
-      await mutate(code, (s) => {
+      await mutate(code, async (s) => {
         const c = findC(s, a.candidateId);
         if (c.secure) return false;
         const pick = (n: number) => Array.from({ length: n }, () => "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[Math.floor(Math.random() * 32)]).join("");
-        c.secure = { pairCode: `${code}-${pick(6)}`, token: crypto.randomUUID(), createdAt: Date.now(), pairedAt: null, lastSeenAt: null, exitedAt: null, device: null, open: [], closed: [] };
+        c.secure = { pairCode: `${isRecord(code) ? await shortCode(code) : code}-${pick(6)}`, token: crypto.randomUUID(), createdAt: Date.now(), pairedAt: null, lastSeenAt: null, exitedAt: null, device: null, open: [], closed: [] };
         audit(s, "Candidate", `${c.name} chose to take the tests in the Recorem Secure desktop app`, { candidateId: c.id });
       });
       return { ok: true };

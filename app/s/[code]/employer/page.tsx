@@ -22,7 +22,7 @@ export default function Employer({ params }: { params: Promise<{ code: string }>
   const [candId, setCandId] = useState<string | null>(null);
   const [err, setErr] = useState("");
 
-  if (!state) return <Loading />;
+  if (!state) return <Loading error={error} />;
   const job = state.jobs.find((j) => j.id === jobId) ?? state.jobs[0];
   const client = scenarioById(state.scenario).client;
   const run = async (f: () => Promise<unknown>) => {

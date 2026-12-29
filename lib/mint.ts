@@ -1,3 +1,4 @@
+import { simScript } from "./talent/evidence";
 import type { AuditEvent, CallScore, Candidate, Job, Line } from "./types";
 import { L, mkStep, mockScript } from "./seed";
 import { emptyCall, newCandidate } from "./state";
@@ -70,7 +71,7 @@ export function mintScript(name: string, answers = STRONG): Line[] {
 }
 
 /** The simulated call for any job: this role has its own script. */
-export const callScript = (j: Job, name: string, lang: "en" | "es") => (j.id === MINT_JOB_ID ? mintScript(name) : mockScript(j.slug === "custom" ? "cna" : j.slug, name, j.title, j.employer, lang));
+export const callScript = (j: Job, name: string, lang: "en" | "es") => (j.id === MINT_JOB_ID ? mintScript(name) : j.slug === "custom" ? (j.blueprint?.competencies.length ? simScript(j, name) : mockScript("cna", name, j.title, j.employer, lang)) : mockScript(j.slug, name, j.title, j.employer, lang));
 
 const H = 3600_000;
 const M = 60_000;

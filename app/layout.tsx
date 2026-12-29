@@ -1,7 +1,7 @@
 import "./globals.css";
 import type { Metadata, Viewport } from "next";
 
-export const metadata: Metadata = { title: "Recorem · Live demo", description: "Recorem hiring demo: AI-drafted workflows, real AI phone interviews, verified assessment." };
+export const metadata: Metadata = { title: "Recorem", description: "Recorem hiring demo: AI-drafted workflows, real AI phone interviews, verified assessment." };
 export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#0B1220" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

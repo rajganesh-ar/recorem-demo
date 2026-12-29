@@ -14,7 +14,7 @@ export default function Centre({ params }: { params: Promise<{ code: string }> }
   const { state, modes, error, act, presence } = useDemo(code, 1000, "centre");
   const [cid, setCid] = useState<string | null>(null);
   const [mode, setMode] = useState<"kiosk" | "assessor" | "interviews">("kiosk");
-  if (!state) return <Loading />;
+  if (!state) return <Loading error={error} />;
   const c = state.candidates.find((x) => x.id === cid);
   const today = state.candidates.filter((x) => x.booking && !x.sample && !/video/i.test(x.booking.centre));
   return (

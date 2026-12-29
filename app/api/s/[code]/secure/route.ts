@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { getState, mutate } from "@/lib/store";
+import { getState, isRecord, mutate } from "@/lib/store";
+import { longCode } from "@/lib/talent/short";
 import { audit } from "@/lib/state";
 import { ensureProctor } from "@/lib/engine";
 import { KINDS, PHASE_LABEL, PK } from "@/lib/integrity";
@@ -25,7 +26,10 @@ type Body =
  * Findings become integrity signals on the candidate, like the browser checks.
  */
 export async function POST(req: Request, { params }: { params: Promise<{ code: string }> }) {
-  const code = (await params).code.toUpperCase();
+  // The desktop app pairs with a short code; for a talent record that stands in for the long one.
+  const typed = (await params).code.toUpperCase();
+  const code = (await longCode(typed)) ?? typed;
+  if (isRecord(typed)) return json({ error: "Session not found. Check the code." }, 404);
   const b = (await req.json().catch(() => null)) as Body | null;
   if (!b) return json({ error: "Bad request" }, 400);
   const s = await getState(code);
@@ -43,7 +47,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ code: s
       cc.secure!.device = b.device ?? null;
       audit(st, "Recorem Secure", `${cc.name} opened the Recorem Secure app on ${b.device?.os ?? "a PC"} and paired it. The PC is locked down during the tests.`, { candidateId: cc.id });
     });
-    return json({ ok: true, candidateId: c.id, token: c.secure.token, name: c.name, url: `/s/${code}/candidate?cid=${c.id}&secure=1` });
+    return json({ ok: true, candidateId: c.id, token: c.secure.token, name: c.name, url: isRecord(code) ? `/me/${code}?secure=1` : `/s/${code}/candidate?cid=${c.id}&secure=1` });
   }
 
   if (b.op === "report") {

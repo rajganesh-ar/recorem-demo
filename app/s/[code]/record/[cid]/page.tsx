@@ -5,8 +5,8 @@ import { Loading, ScoreList } from "@/components/ui";
 
 export default function RecordPage({ params }: { params: Promise<{ code: string; cid: string }> }) {
   const { code, cid } = use(params);
-  const { state } = useDemo(code, 4000);
-  if (!state) return <Loading />;
+  const { state, error } = useDemo(code, 4000);
+  if (!state) return <Loading error={error} />;
   const c = state.candidates.find((x) => x.id === cid);
   if (!c) return <div className="empty">Record not found.</div>;
   const j = state.jobs.find((x) => x.id === c.jobId)!;

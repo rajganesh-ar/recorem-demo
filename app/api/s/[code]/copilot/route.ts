@@ -2,13 +2,16 @@ import { NextResponse } from "next/server";
 import { copilotAssist } from "@/lib/ai";
 import { getState, mutate } from "@/lib/store";
 import { ensureVideo } from "@/lib/engine";
+import { gate } from "@/lib/gate";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
 
 /** Recorem AI interview assistant: reads the live transcript and suggests what to ask next. */
 export async function POST(req: Request, { params }: { params: Promise<{ code: string }> }) {
-  const code = (await params).code.toUpperCase();
+  const g = await gate(req, (await params).code, "evidence");
+  if (g instanceof NextResponse) return g;
+  const code = g.code;
   const { candidateId } = (await req.json()) as { candidateId: string };
   const s = await getState(code);
   const c = s?.candidates.find((x) => x.id === candidateId);

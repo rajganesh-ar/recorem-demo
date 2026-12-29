@@ -97,7 +97,8 @@ export interface Assessment {
   accommodationNote: string;
 }
 
-export type Location = "Dallas, TX" | "Fort Worth, TX" | "New York City, NY" | "Remote, US";
+/** Any place. The rules read the city, state or country from it. */
+export type Location = string;
 
 export interface Job {
   id: string;
@@ -154,13 +155,14 @@ export interface Line {
   role: "agent" | "user";
   text: string;
   t: number; // seconds into call
+  q?: number; // interviews in the browser: which question this belongs to (-1 greeting, -2 closing)
 }
 
 export type CallStatus = "none" | "queued" | "dialling" | "in-progress" | "processing" | "done" | "failed";
 
 export interface CallInfo {
   status: CallStatus;
-  mode: "real" | "mock";
+  mode: "real" | "mock" | "web"; // web: the candidate talks or types to Ava on their own page
   conversationId: string | null;
   callSid: string | null;
   startedAt: number | null;
@@ -172,6 +174,7 @@ export interface CallInfo {
   error: string | null;
   lastPolledAt: number;
   direction?: "inbound" | "outbound"; // inbound: the candidate phoned Ava
+  web?: { i: number; probed: boolean; by: "voice" | "typing" } | null; // where a browser interview has got to
 }
 
 export interface CompetencyScore {
@@ -185,7 +188,7 @@ export interface CompetencyScore {
 export type CallOutcome = "interviewed" | "declined" | "wrong_role" | "ended_early";
 
 export interface CallScore {
-  by: "claude" | "mock";
+  by: "claude" | "mock" | "rules"; // rules: a plain check of what was covered, used when Recorem AI isn't connected
   scores: CompetencyScore[];
   overall: number; // 0-100
   summary: string;

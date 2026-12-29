@@ -670,7 +670,7 @@ export function PhaseCounts({ c }: { c: Candidate }) {
       {p.env && (
         <div className="note">
           Camera: {p.env.camera}
-          {p.env.virtualCam ? " (virtual camera software)" : ""} · screens: {p.env.screens} · face checks: {p.env.faceModel ? "on" : "off"}
+          {p.env.virtualCam ? " (virtual camera software)" : ""} · screens: {p.env.screens}{p.env.faceModel || (Object.keys(PK) as (keyof typeof PK)[]).some((k) => PK[k].camera && p.counts[k]) ? " · face checks: on" : ""}
         </div>
       )}
       {phases.map((ph) => (

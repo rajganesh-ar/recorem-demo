@@ -3,6 +3,7 @@ import { suggestFor, verifyWithAi } from "@/lib/ai";
 import { getState, mutate } from "@/lib/store";
 import { audit } from "@/lib/state";
 import { ruleFindings } from "@/lib/verify";
+import { gate } from "@/lib/gate";
 import type { AssistPart } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -13,7 +14,9 @@ const LABEL: Record<AssistPart, string> = { details: "job details", workflow: "w
 
 /** Recorem AI suggests or checks one part of a job. It never changes the job: the employer accepts or ignores each item. */
 export async function POST(req: Request, { params }: { params: Promise<{ code: string }> }) {
-  const code = (await params).code.toUpperCase();
+  const g = await gate(req, (await params).code, "plan");
+  if (g instanceof NextResponse) return g;
+  const code = g.code;
   const { jobId, part, mode } = (await req.json()) as { jobId: string; part: AssistPart; mode: "suggest" | "verify" };
   if (!PARTS.includes(part) || !["suggest", "verify"].includes(mode)) return NextResponse.json({ error: "Bad request" }, { status: 400 });
   const s = await getState(code);

@@ -146,7 +146,7 @@ function advance(s: DemoState, c: Candidate, now: number): boolean {
   // 3) booking
   if (c.assessment.submittedAt && hands && !c.booking) {
     const expert = !job.steps.some((x) => x.type === "practical_centre");
-    c.booking = { centre: expert ? "AI video interview with Ava (start now)" : job.slug === "electrician" ? "DFW Trades Academy, Dallas" : "Recorem Partner Centre, Dallas (Medical District)", slot: "Today, in 15 minutes", code: `S${String(100000 + n).slice(-5)}`, checkedInAt: null, idPhoto: null };
+    c.booking = { centre: expert ? "AI video interview with Ava (start now)" : job.slug === "custom" ? `Partner test centre${job.location ? `, ${job.location}` : ""}` : job.slug === "electrician" ? "DFW Trades Academy, Dallas" : "Recorem Partner Centre, Dallas (Medical District)", slot: "Today, in 15 minutes", code: `S${String(100000 + n).slice(-5)}`, checkedInAt: null, idPhoto: null };
     c.stage = "booked";
     audit(s, "Candidate", `${c.name} (simulated) booked ${c.booking.slot} at ${c.booking.centre}`, { candidateId: c.id });
     c.auto!.nextAt = now + 8000;
@@ -165,7 +165,7 @@ function advance(s: DemoState, c: Candidate, now: number): boolean {
   if (c.booking && !c.practical?.submittedAt && a) {
     c.booking.checkedInAt = now - 600_000;
     const items = a.practical.checklist.map((label, i) => ({ label, ok: !(n % 5 === 2 && i === 3) }));
-    c.practical = { items, notes: "Simulated assessor notes.", photo: null, assessor: "Angela Moore (certified assessor)", passed: items.every((i) => i.ok), submittedAt: now };
+    c.practical = { items, notes: "Simulated assessor notes.", photo: null, assessor: /video/i.test(c.booking.centre) ? "Expert interviewer (simulated)" : "Angela Moore (certified assessor)", passed: items.every((i) => i.ok), submittedAt: now };
     c.stage = "practical_done";
     audit(s, "Partner centre", `${c.practical.assessor} submitted the practical for ${c.name} (simulated): ${items.filter((i) => i.ok).length}/${items.length} observed`, { candidateId: c.id });
     c.auto!.nextAt = NEVER;

@@ -3,12 +3,15 @@ import { generateFromJD } from "@/lib/ai";
 import { getState, mutate } from "@/lib/store";
 import { audit } from "@/lib/state";
 import { mkStep } from "@/lib/seed";
+import { gate } from "@/lib/gate";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
 export async function POST(req: Request, { params }: { params: Promise<{ code: string }> }) {
-  const code = (await params).code.toUpperCase();
+  const g0 = await gate(req, (await params).code, "reset");
+  if (g0 instanceof NextResponse) return g0;
+  const code = g0.code;
   const { jobId, jd } = (await req.json()) as { jobId: string; jd?: string };
   const s = await getState(code);
   const job = s?.jobs.find((j) => j.id === jobId);

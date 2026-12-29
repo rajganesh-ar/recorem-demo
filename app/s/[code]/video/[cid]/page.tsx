@@ -16,7 +16,7 @@ export default function VideoPage({ params, searchParams }: { params: Promise<{ 
   const { code, cid } = use(params);
   const role = use(searchParams).as === "interviewer" ? "interviewer" : "candidate";
   const { state, modes, error, act } = useDemo(code, 1500, role === "interviewer" ? "interviewer" : "candidate");
-  if (!state) return <Loading />;
+  if (!state) return <Loading error={error} />;
   const c = state.candidates.find((x) => x.id === cid);
   const job = state.jobs.find((j) => j.id === c?.jobId);
   if (!c || !job) return <div className="empty">This interview link is not valid for session {code}.</div>;
@@ -29,6 +29,7 @@ type Common = { code: string; c: Candidate; job: Job; act: Act; modes: ReturnTyp
 /* ------------------------------------------------------------ candidate */
 
 function CandidateSide({ code, c, job, act, modes, error }: Common) {
+  const real = code.startsWith("app."); // someone who applied through a careers page, not the walkthrough
   const ready = !!c.video?.consentAt;
   const ai = isAi(c);
   return (
@@ -37,7 +38,7 @@ function CandidateSide({ code, c, job, act, modes, error }: Common) {
         <div className="mhdr">
           <img src="/logo-dark.svg" alt="Recorem" style={{ height: 20 }} />
         </div>
-        <ModeBanner modes={modes} error={error} />
+        {real ? error && <div className="err" style={{ margin: 12 }}>{error}</div> : <ModeBanner modes={modes} error={error} />}
         <div className="mbody">
           <h1>Video interview</h1>
           <p>
@@ -57,7 +58,7 @@ function CandidateSide({ code, c, job, act, modes, error }: Common) {
               </>
             )
           ) : (
-            <IdentityPhotos c={c} act={act} ai={ai} />
+            <IdentityPhotos c={c} act={act} ai={ai} real={real} />
           )}
         </div>
       </div>
@@ -65,7 +66,7 @@ function CandidateSide({ code, c, job, act, modes, error }: Common) {
   );
 }
 
-function IdentityPhotos({ c, act, ai }: { c: Candidate; act: Act; ai: boolean }) {
+function IdentityPhotos({ c, act, ai, real }: { c: Candidate; act: Act; ai: boolean; real: boolean }) {
   const [ok, setOk] = useState(false);
   const [front, setFront] = useState<string | null>(null);
   const [turn, setTurn] = useState<string | null>(null);
@@ -111,8 +112,8 @@ function IdentityPhotos({ c, act, ai }: { c: Candidate; act: Act; ai: boolean })
   return (
     <div className="card pad">
       <b><i className="ti ti-id" /> First: two quick photos</b>
-      <p style={{ fontSize: 14, margin: "6px 0" }}>The interviewer compares them with the live video to confirm the same person who applied is in the interview. They are used for nothing else and deleted when the demo resets.</p>
-      <p className="note" style={{ margin: "0 0 8px" }}>Demo: in the real product an ID document and liveness check by a specialist provider does this.</p>
+      <p style={{ fontSize: 14, margin: "6px 0" }}>The interviewer compares them with the live video to confirm the same person who applied is in the interview. They are used for nothing else, and deleted {real ? "with the rest of your details whenever you ask" : "when the demo resets"}.</p>
+      {!real && <p className="note" style={{ margin: "0 0 8px" }}>Demo: in the real product an ID document and liveness check by a specialist provider does this.</p>}
       <label className="consent" style={{ marginTop: 0 }}>
         <input type="checkbox" checked={ok} onChange={(e) => setOk(e.target.checked)} />
         <span>

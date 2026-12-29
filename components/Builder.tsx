@@ -330,7 +330,7 @@ export function Builder({ job, onSave }: { job: Job; onSave: (steps: Step[]) => 
                   <div className="tile"><i className={`ti ${STEP_LIBRARY[selected.type].icon}`} /></div>
                   <div>
                     <b>{selected.name}</b>
-                    <div className="note">{STEP_LIBRARY[selected.type].owner} · cost per candidate {COST[selected.type] ?? "none"}</div>
+                    <div className="note">{STEP_LIBRARY[selected.type].owner}</div>
                   </div>
                 </div>
                 <div className="lbl" style={{ marginTop: 12 }}>Name shown to candidates</div>

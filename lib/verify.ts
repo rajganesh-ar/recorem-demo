@@ -1,5 +1,5 @@
 import type { AiFinding, AssistPart, Job } from "./types";
-import { runChecks } from "./rules";
+import { isNyc, runChecks } from "./rules";
 
 /** Topics an interview or test must never ask about (US equal-opportunity rules and Recorem's own red lines). Illustrative, not legal advice. */
 const PROTECTED: [RegExp, string][] = [
@@ -28,7 +28,7 @@ export function ruleFindings(job: Job, part: AssistPart): AiFinding[] {
   if (part === "details") {
     if (!job.title.trim() || job.title === "New job") out.push({ level: "fix", where: "Title", issue: "The job has no real title yet.", fix: "Use the title candidates search for, e.g. “Certified Nursing Assistant”.", source: "rules" });
     if (!job.employer.trim()) out.push({ level: "fix", where: "Employer", issue: "No employer name.", fix: "Add the hiring company's name.", source: "rules" });
-    if (!/\$\s?\d/.test(job.pay)) out.push({ level: job.location === "New York City, NY" ? "fix" : "improve", where: "Pay", issue: job.location === "New York City, NY" ? "NYC requires a pay range on job ads." : "No pay range. Ads with pay get more applicants.", fix: "Add a range, e.g. “$19–22/h”.", source: "rules" });
+    if (!/\d/.test(job.pay)) out.push({ level: isNyc(job.location) ? "fix" : "improve", where: "Pay", issue: isNyc(job.location) ? "NYC requires a pay range on job ads." : "No pay range. Ads with pay get more applicants.", fix: "Add a range, e.g. “$19–22/h”.", source: "rules" });
     if (words(job.jd) < 40) out.push({ level: "improve", where: "Job description", issue: "The description is very short.", fix: "Add the main duties, the schedule and must-have requirements.", source: "rules" });
     scan("Job description", job.jd, out);
     if (/\b(young|energetic|digital native|recent graduate|native english)\b/i.test(job.jd)) out.push({ level: "fix", where: "Job description", issue: "Wording can put off older or non-native applicants.", fix: "Describe the work, not the person (e.g. “comfortable with new software”).", source: "rules" });

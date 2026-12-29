@@ -3,6 +3,7 @@ import { followUps } from "@/lib/ai";
 import { getState, mutate } from "@/lib/store";
 import { audit } from "@/lib/state";
 import { ensureVideo } from "@/lib/engine";
+import { gate } from "@/lib/gate";
 import { browserAgentReady, signedUrl, videoAgentPrompt, videoFirstMessage } from "@/lib/voice";
 
 export const dynamic = "force-dynamic";
@@ -13,7 +14,9 @@ export const maxDuration = 120;
  * plus the interview brief; simulated mode returns the questions for a scripted Ava.
  */
 export async function POST(req: Request, { params }: { params: Promise<{ code: string }> }) {
-  const code = (await params).code.toUpperCase();
+  const g = await gate(req, (await params).code, "ai-interview");
+  if (g instanceof NextResponse) return g;
+  const code = g.code;
   const { candidateId, conversationId } = (await req.json()) as { candidateId: string; conversationId?: string };
   const s = await getState(code);
   const c = s?.candidates.find((x) => x.id === candidateId);

@@ -14,7 +14,7 @@ export default function Review({ params }: { params: Promise<{ code: string }> }
   const { state, modes, error, act, presence } = useDemo(code, 1000, "review");
   const [sel, setSel] = useState<string | null>(null);
   const [showSamples, setShowSamples] = useState(true);
-  if (!state) return <Loading />;
+  if (!state) return <Loading error={error} />;
   // live candidates first, newest first; then the fictional samples
   const list = [...state.candidates.filter((c) => !c.sample), ...state.candidates.filter((c) => c.sample && showSamples)];
   const waiting = state.candidates.filter((x) => !x.decision && (x.practical?.submittedAt || (x.callScore && x.assessment.submittedAt && !x.booking))).length;

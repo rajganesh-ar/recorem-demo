@@ -1,5 +1,8 @@
 import "server-only";
+import fs from "node:fs/promises";
+import path from "node:path";
 import { Pool } from "pg";
+import { pgJson } from "./pgjson";
 import type { DemoState } from "./types";
 import { newState } from "./state";
 import { applyScenario } from "./autopilot";
@@ -46,10 +49,10 @@ async function pgGet(code: string): Promise<DemoState | null> {
   return r.rows[0] ? { ...r.rows[0].state, version: r.rows[0].version } : null;
 }
 async function pgInsert(s: DemoState) {
-  await (await pg()).query("insert into demo_sessions (code, state, version) values ($1, $2, $3) on conflict (code) do nothing", [s.code, s, s.version]);
+  await (await pg()).query("insert into demo_sessions (code, state, version) values ($1, $2, $3) on conflict (code) do nothing", [s.code, pgJson(s), s.version]);
 }
 async function pgUpdate(s: DemoState, prev: number): Promise<boolean> {
-  const r = await (await pg()).query("update demo_sessions set state = $2, version = $3, updated_at = now() where code = $1 and version = $4", [s.code, s, s.version, prev]);
+  const r = await (await pg()).query("update demo_sessions set state = $2, version = $3, updated_at = now() where code = $1 and version = $4", [s.code, pgJson(s), s.version, prev]);
   return r.rowCount === 1;
 }
 
@@ -75,6 +78,72 @@ async function sbUpdate(s: DemoState, prev: number): Promise<boolean> {
   return ((await r.json()) as unknown[]).length === 1;
 }
 
+/* ----------------------------------------------------------------- records */
+/*
+ * Every application has its own record (T…) and every job its own plan (J…), both kept like a session. One person's
+ * record is never shared with another's, so twenty people can be interviewed at once without waiting on each other.
+ * The code is a long random secret. Without a database they are files next to the other talent data, so they survive restarts.
+ */
+export const isRecord = (code: string) => /^[TJ][A-Z2-7]{20}$/.test(code);
+const RDIR = path.join(process.env.TALENT_DATA_DIR || path.join(process.cwd(), ".data", "talent"), "records");
+const rg = globalThis as unknown as { __recMem?: Map<string, DemoState>; __recWrite?: Map<string, Promise<void>>; __recWatch?: (s: DemoState) => Promise<void> };
+const recs = (rg.__recMem ??= new Map());
+const writes = (rg.__recWrite ??= new Map());
+const recFile = (code: string) => path.join(RDIR, `${code}.json`);
+async function recGet(code: string): Promise<DemoState | null> {
+  const hit = recs.get(code);
+  if (hit) return hit;
+  try {
+    const s = JSON.parse(await fs.readFile(recFile(code), "utf8")) as DemoState;
+    if (!recs.has(code)) recs.set(code, s);
+    return recs.get(code)!;
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw e;
+  }
+}
+/** Saves the newest version. Writes to one file never overlap. */
+function recSave(code: string): Promise<void> {
+  const p = (writes.get(code) ?? Promise.resolve()).catch(() => {}).then(async () => {
+    const s = recs.get(code);
+    if (!s) return;
+    await fs.mkdir(RDIR, { recursive: true });
+    await fs.writeFile(`${recFile(code)}.tmp`, JSON.stringify(s));
+    await fs.rename(`${recFile(code)}.tmp`, recFile(code));
+  });
+  writes.set(code, p);
+  return p.finally(() => {
+    if (writes.get(code) === p) writes.delete(code);
+  });
+}
+/** Adds a new record or plan. */
+export async function addRecord(s: DemoState): Promise<void> {
+  if (storeMode !== "memory") return db.insert(s);
+  recs.set(s.code, structuredClone(s));
+  await recSave(s.code);
+}
+export async function dropRecords(codes: string[]): Promise<void> {
+  const l = codes.filter(isRecord);
+  if (!l.length) return;
+  if (storeMode === "postgres") await (await pg()).query("delete from demo_sessions where code = any($1)", [l]);
+  else if (storeMode === "supabase") await fetch(`${SB_URL}/rest/v1/demo_sessions?code=in.(${l.join(",")})`, { method: "DELETE", headers: sbHeaders() });
+  else
+    for (const c of l) {
+      recs.delete(c);
+      await writes.get(c)?.catch(() => {});
+      await fs.rm(recFile(c), { force: true });
+    }
+}
+/** Told about every change to a record, so lists and dashboards stay in step. */
+export const onRecordChange = (f: (s: DemoState) => Promise<void>) => {
+  rg.__recWatch = f;
+};
+async function changed(s: DemoState) {
+  if (!isRecord(s.code) || s.code[0] !== "T") return;
+  if (!rg.__recWatch) await import("./talent/record");
+  await rg.__recWatch?.(s).catch((e) => console.error("[record sync]", e));
+}
+
 /* ---------------------------------------------------------------- facade */
 const db = {
   get: (code: string) => (storeMode === "postgres" ? pgGet(code) : sbGet(code)),
@@ -84,7 +153,7 @@ const db = {
 
 export async function getState(code: string): Promise<DemoState | null> {
   if (storeMode === "memory") {
-    const s = mem.get(code);
+    const s = isRecord(code) ? await recGet(code) : mem.get(code);
     return s ? structuredClone(s) : null;
   }
   return db.get(code);
@@ -140,12 +209,19 @@ export async function mutate(code: string, fn: (s: DemoState) => void | boolean 
     if (res === false) return cur;
     cur.version = prev + 1;
     if (storeMode === "memory") {
-      const live = mem.get(code);
+      const m = isRecord(code) ? recs : mem;
+      const live = m.get(code);
       if (live && live.version !== prev) continue;
-      mem.set(code, structuredClone(cur));
+      if (!live && m === recs) throw new Error("Session not found"); // deleted while we were working
+      m.set(code, structuredClone(cur));
+      if (m === recs) await recSave(code);
+      await changed(cur);
       return cur;
     }
-    if (await db.update(cur, prev)) return cur;
+    if (await db.update(cur, prev)) {
+      await changed(cur);
+      return cur;
+    }
     await new Promise((r) => setTimeout(r, 40 + Math.random() * 120));
   }
   throw new Error("Busy, please retry");

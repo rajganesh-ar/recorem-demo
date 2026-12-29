@@ -28,7 +28,7 @@ export default function CandidatePage({ params }: { params: Promise<{ code: stri
     if (q.get("secure") === "1") sessionStorage.setItem("recorem-secure", "1");
     setCid(fromApp ?? localStorage.getItem(key));
   }, [key]);
-  if (!state) return <Loading />;
+  if (!state) return <Loading error={error} />;
   const me = state.candidates.find((c) => c.id === cid);
   const clear = () => {
     localStorage.removeItem(key);
@@ -144,7 +144,7 @@ const isVideo = (centre: string) => /video/i.test(centre);
 
 const INDIA = /india|chennai|bengaluru|bangalore|mumbai|delhi|hyderabad|pune|kolkata|kochi|coimbatore|noida|gurgaon|gurugram/i;
 
-/** "+919342198457" → "+91 93421 98457"; "+12145550100" → "+1 214 555 0100". */
+/** "+919876543210" → "+91 98765 43210"; "+12145550100" → "+1 214 555 0100". */
 function fmtPhone(p: string) {
   const d = p.replace(/\D/g, "");
   if (d.startsWith("91") && d.length === 12) return `+91 ${d.slice(2, 7)} ${d.slice(7)}`;

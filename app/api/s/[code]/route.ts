@@ -8,15 +8,20 @@ import { modes } from "@/lib/modes";
 import { markSeen, presence } from "@/lib/presence";
 import { scenarioById } from "@/lib/scenarios";
 import { CALL_IN_HOURS } from "@/lib/callin";
+import { gate } from "@/lib/gate";
+import { candidateState } from "@/lib/talent/record";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
 export async function GET(req: Request, { params }: { params: Promise<{ code: string }> }) {
-  const { code } = await params;
+  const g = await gate(req, (await params).code, "read");
+  if (g instanceof NextResponse) return g;
   try {
-    const s = await tick(code.toUpperCase());
+    const s = await tick(g.code);
     if (!s) return NextResponse.json({ error: "Session not found" }, { status: 404 });
+    // A record's own code never leaves the server, except to the candidate it belongs to.
+    if (g.role !== "session") return NextResponse.json({ state: g.role === "candidate" ? candidateState(s) : { ...publicState(s), code: g.label }, modes: modes(), presence: {} }, { headers: { "Cache-Control": "no-store" } });
     markSeen(s.code, new URL(req.url).searchParams.get("as"));
     return NextResponse.json({ state: publicState(s), modes: modes(), presence: presence(s.code) }, { headers: { "Cache-Control": "no-store" } });
   } catch (e) {
@@ -36,7 +41,9 @@ async function callsOn(code: string) {
 
 /** Reset the demo to its starting state (all devices follow). */
 export async function POST(req: Request, { params }: { params: Promise<{ code: string }> }) {
-  const { code } = await params;
+  const g = await gate(req, (await params).code, "reset");
+  if (g instanceof NextResponse) return g;
+  const code = g.code;
   const { passcode, scenario } = (await req.json().catch(() => ({}))) as { passcode?: string; scenario?: string };
   if (process.env.DEMO_PASSCODE && passcode !== process.env.DEMO_PASSCODE) return NextResponse.json({ error: "Wrong passcode" }, { status: 401 });
   await resetState(code.toUpperCase(), scenario ?? "full");
@@ -51,7 +58,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ code: s
  * - inbound (CALL_IN_HOURS): candidates can confirm a role and company on their page, then phone Ava for that interview.
  */
 export async function PATCH(req: Request, { params }: { params: Promise<{ code: string }> }) {
-  const { code } = await params;
+  const g = await gate(req, (await params).code, "reset");
+  if (g instanceof NextResponse) return g;
+  const code = g.code;
   const { passcode, realCalls, inbound } = (await req.json().catch(() => ({}))) as { passcode?: string; realCalls?: boolean; inbound?: { on: boolean } };
   if (!process.env.DEMO_PASSCODE) return NextResponse.json({ error: "Set DEMO_PASSCODE on the server before turning on real calls." }, { status: 400 });
   if (passcode !== process.env.DEMO_PASSCODE) return NextResponse.json({ error: "Wrong passcode" }, { status: 401 });

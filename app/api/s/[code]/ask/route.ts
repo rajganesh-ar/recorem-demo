@@ -2,12 +2,15 @@ import { NextResponse } from "next/server";
 import { askAboutCandidate } from "@/lib/ai";
 import { getState, mutate } from "@/lib/store";
 import { audit } from "@/lib/state";
+import { gate } from "@/lib/gate";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
 
 export async function POST(req: Request, { params }: { params: Promise<{ code: string }> }) {
-  const code = (await params).code.toUpperCase();
+  const g = await gate(req, (await params).code, "evidence");
+  if (g instanceof NextResponse) return g;
+  const code = g.code;
   const { candidateId, question } = (await req.json()) as { candidateId: string; question: string };
   const q = (question ?? "").trim().slice(0, 500);
   if (!q) return NextResponse.json({ error: "Ask a question" }, { status: 400 });
